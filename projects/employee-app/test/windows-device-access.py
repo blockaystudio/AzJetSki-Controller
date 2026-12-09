@@ -132,7 +132,8 @@ def check_bootstrap_interleaving(playwright, profile, suite, document_id, guard_
             lambda request: request.url == me_url and not is_bootstrap(request),
         ):
             staff.goto(base + f'/employee.html?job={suite.job_id}', wait_until='domcontentloaded')
-        staff.locator('html[data-employee-access-state="checking"]').wait_for()
+        staff.locator('html[data-employee-access-state="checking"]').wait_for(state='attached')
+        staff.locator(GUARD).wait_for(state='visible')
         assert set(pending) == {'app', 'guard'}, 'The two startup requests were not independently intercepted'
 
         # A browser-context API request changes the same cookies without emitting
@@ -147,7 +148,8 @@ def check_bootstrap_interleaving(playwright, profile, suite, document_id, guard_
             pending['guard'].fulfill(response=kiosk_response)
             staff.wait_for_function("document.documentElement.dataset.employeeAccessState !== 'checking'")
         pending['app'].fulfill(response=initial_response)
-        staff.locator('html[data-employee-access-state="locked"]').wait_for()
+        staff.locator('html[data-employee-access-state="locked"]').wait_for(state='attached')
+        staff.locator(GUARD).wait_for(state='visible')
         staff.locator('#employee-app').wait_for(state='detached')
         assert staff.evaluate('window.exposedStaffDuringStartup') is False, 'A delayed bootstrap response exposed staff content during kiosk mode'
 
@@ -210,7 +212,7 @@ def check_failed_access(staff, suite, channel):
         staff.evaluate("window.dispatchEvent(new Event('focus'))")
         guard = staff.locator(GUARD)
         guard.wait_for(state='visible')
-        staff.locator('html[data-employee-access-state="unavailable"]').wait_for()
+        staff.locator('html[data-employee-access-state="unavailable"]').wait_for(state='attached')
         assert not staff.locator(JOB_NOTE).is_visible(), 'A failing access check exposed the employee page'
         retry = guard.get_by_role('button', name=re.compile('retry', re.I))
         assert retry.is_visible() and retry.is_enabled(), 'Failed access check lacked an actionable retry'
