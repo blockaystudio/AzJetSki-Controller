@@ -1,18 +1,25 @@
-# Owner Tracker Windows testing checkpoint
+# Owner Tracker Windows test release
 
-## Repository and scope
-Owner explicitly confirmed blockaystudio/AzJetSki-Controller for the update. Branch: test/windows-employee-app, based on main69a2541cc1d422e9c7c5c5b59819148ceff7a41f. Employee app source lives under projects/employee-app and extends the existing shop backend; original Windows-Server, retained downloads and other projects remain unchanged. Source provenance: Owner-tracker employee-app/testing9954687 plus current shop workflow fixes. No private runtime, credentials, live customer data or provider configuration transferred.
+Updated December 8, 2026 (Pacific).
 
-## Implemented / awaiting Windows verification
-- Shared blank-tab cause corrected: test lockdown blocked GET /purchase-target.js, breaking app.js imports. Guard now distinguishes static assets, local reads and blocked live API mutations; persistent startup errors replace blank screens.
-- New explicit intake policy: $140 diagnostics waived with authorized repairs, specific-work exception, mandatory completed check-in details and separate customer signature. Legacy agreements preserved.
-- Guided arrival VIN photo, hours photo/reading and video; per-item truthful evidence exceptions; immutable completion snapshots. Additional completed-job photos/videos, private queues and direct camera capture.
-- Quoted labor hours, additional-hours recommendations and conditional approval for unexpected variables; timer UI removed, historical time records retained.
-- Lake test $325 recommended; tank test $195 limited. Quote preset fills a line only; explicit save and customer approval required. Signed tank-limitations acknowledgment retained in record and PDF. QC records actual method and routes mismatches to review. Automatic combination with diagnostic pricing awaits the owner's answer.
-- Portable Windows x64 Node22 and dependencies, one-click launcher, private persistent test runtime and encrypted backup before reopening existing records. Live sending/charging/orders/DocuSign calls stay disabled.
+## Authoritative source and download
+- Repository: blockaystudio/AzJetSki-Controller, branch test/windows-employee-app.
+- Application: projects/employee-app. Tested source: 5561da9f949964203c7e0076bf3d957ce8c2d12c.
+- Release: https://github.com/blockaystudio/AzJetSki-Controller/releases/tag/employee-windows-test-48226009656
+- Windows verification: https://github.com/blockaystudio/AzJetSki-Controller/actions/runs/48226009656
+- Package: OwnerTracker-Windows-Test.zip, Windows x64, version11.2.0-employee-test.2; portable Node22.23.4 and Windows Sharp dependencies included. ZIP SHA-256: 15d93408cab0383f8bd25119b4939b6c3c19cee162d3d978b086743fc03424bc.
+- Original Windows-Server tree unchanged byte-for-byte. No Customer Hub transfer, private runtime, real customer records, OAuth secrets or passwords published. User explicitly selected this repository after the earlier destination mismatch.
 
-## Verification status
-Previous Windows hosted-runner native module regressions and existing nine-group persistent E2E passed. Work Orders, Payments, Employees and other main routes rendered after shared-asset fix. Last previous run stopped at a wrong security-heading test expectation, now corrected. New source must pass fresh Windows workflow in the confirmed repository before a portable release is delivered. No Linux runtime tests for this update per owner instruction.
+## Completed and verified on Windows
+155 JavaScript syntax files plus PowerShell parsing;423/423 native tests; all10 main routes and context pages in Chromium and Edge; direct camera JPEG/H264 MP4 capture and save; new $140 diagnostic/specific-work policy, mandatory check-in/signature gates, VIN/hours/walk-around and private QC media; retries/role isolation; encrypted backup/restore and restart; PowerShell5.1 launcher with paths containing spaces and private Windows ACLs; all9 existing persistent E2E groups. Delivered ZIP additionally extracted and launched via its actual CMD with global Node absent from PATH; bundled Node/Sharp, fresh private login and persistent restart/backup passed.
 
-## Remaining rollout checks
-Physical office PC, iPhone/tablet camera/HEIC/rotation/backgrounding, trusted HTTPS and multi-device access, approved diagnostic/test fee interaction, real DocuSign binding and approved policy review. No production cutover, real data migration, messages, purchasing or payment processing is authorized in this test release.
+## Behavior
+Shared blank tabs fixed by keeping static assets out of test API lockdown. New intakes disclose $140 diagnostics waived on authorized repair, with explicit specific-work exception. Completed check-in details/evidence or truthful per-item exceptions and customer signature required. Quoted labor hours and additional-hour requests replace timer controls; historical time records remain and cannot strand a QC-passed job. Unexpected-variable terms require new approval before exceeding scope/cap. Lake test325 recommended / tank test195 limited; preset fills a quote line only, explicit save/approval required, tank acknowledgment retained in signed record/PDF. Actual QC test method is recorded; mismatches require review. No automatic fee collection or unapproved extras.
+
+## Update/start
+Stop old server console. Extract all files to a NEW local folder; double-click START-OWNER-TRACKER.cmd; leave console open. Open http://127.0.0.1:18879/employee.html. Private role passwords: windows/Open-Test-Logins.cmd. Existing test data and passwords under %LOCALAPPDATA%/OwnerTrackerEmployeeTest/runtime are reused; encrypted backup precedes existing-runtime startup. Never delete/reset that data folder to troubleshoot.
+
+## Limits / next work
+Synthetic test release only. Live messaging, payments, purchases, Google Calendar OAuth/sync and DocuSign sending remain disabled/unverified for this release. Real office-PC, iPhone/tablet camera/HEIC/rotation/backgrounding and trusted HTTPS/multi-device acceptance remain necessary. Owner must still confirm whether tank/lake prices replace/add to diagnostic140 and which fees remain payable on authorized repair; automatic combined pricing is intentionally absent. No production data migration or cutover performed.
+
+Release acceptance is Windows-specific. The inherited legacy Linux workflow triggered on the first import, then this branch was explicitly excluded. Those results are not Windows evidence. See docs/handoffs/windows_employee_test.md and projects/employee-app/docs/WINDOWS_UPDATE.md. Future implementation should extend this tested source, preserve data/approvals, run Windows checks and keep private files outside Git.

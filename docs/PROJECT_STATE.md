@@ -1,5 +1,9 @@
 # OwnerTracker — compact project checkpoint
 
+## Current Windows employee test update (December 8, 2026 Pacific)
+
+The owner explicitly selected this repository for the employee update. On branch `test/windows-employee-app`, runnable source is `projects/employee-app`; existing `Windows-Server` code remains unchanged. The portable Windows x64 test download, verified Windows results and open rollout items are recorded in [status.md](../status.md) and [windows employee handoff](handoffs/windows_employee_test.md). [Download the test ZIP and checksum](https://github.com/blockaystudio/AzJetSki-Controller/releases/tag/employee-windows-test-48226009656). No private runtime or live shop data is bundled, and no production cutover has occurred. The older shop checkpoint follows as retained history.
+
 Updated 2026-11-07. Read this first; load only the relevant source or bounded handoff. GitHub is authoritative.
 
 ## Goal and current application

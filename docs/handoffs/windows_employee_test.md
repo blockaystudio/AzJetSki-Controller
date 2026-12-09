@@ -1,0 +1,16 @@
+# Windows employee test update
+
+Owner confirmed blockaystudio/AzJetSki-Controller as the destination. Isolated source is projects/employee-app on test/windows-employee-app; legacy Windows-Server is unchanged. Source provenance is employee-app/testing9954687 from the earlier integration plus current shop workflow fixes, brought back to the requested repository. No private runtime or Customer Hub copied.
+
+Tested source: 5561da9f949964203c7e0076bf3d957ce8c2d12c. Windows-only acceptance/build run: https://github.com/blockaystudio/AzJetSki-Controller/actions/runs/48226009656 (success). Download: https://github.com/blockaystudio/AzJetSki-Controller/releases/tag/employee-windows-test-48226009656. Both ZIP and SHA256 file are release assets; do not point users at older Desktop-preview ZIPs or the earlier unverified source-review archive.
+
+## Evidence
+423/423 native tests,155 JS syntax files and PowerShell parser;10 core routes/context pages on Windows Chromium and Edge; direct camera photos/video persisted; explicit diagnostic/signature gates and private arrival/QC evidence; idempotent retry and denied wrong-role access; full encrypted restore; Windows5.1 launcher/ACL/path-spaces/restart;9 existing employee journey groups. Final ZIP also verified after extraction, with Node removed from system PATH: included Node22.23.4/Sharp, actual CMD, private login and persistent records/passwords with encrypted restart backup all pass. Credential-free screenshots and windows-verification.json are in the run evidence artifact and packaged docs. No physical office-PC or phone testing claimed.
+
+## Implementation notes
+Shared blank-screen root cause was the test guard blocking /purchase-target.js; restrict provider/mutation lockdown to API operations while allowing local read views. Direct MediaRecorder capture prefers explicit H264; generic MP4 default did not meet the server codec contract. Native tank acceptance is in record.signature.tankLimitationsAcknowledged; PDF retains it. Legacy timer records remain, but no longer block Ready after timer UI removal; authorization/QC/payment gates remain. Windows ACL inspection uses .NET so inherited PowerShell7 module paths cannot break PowerShell5.1 tests.
+
+## Boundaries and rollout
+Use fictional test records only. Portable download uses %LOCALAPPDATA%/OwnerTrackerEmployeeTest/runtime, never resets an existing runtime, and backs it up before startup. Live integrations/providers/production migration/cutover remain outside this release. Calendar live OAuth, DocuSign binding, shop HTTPS and physical devices require separate setup/acceptance. Diagnostic/test-fee combination still awaits owner policy; preset selection alone never adds/collects a fee. See project docs/WINDOWS_UPDATE.md for policies and the complete rollout limits.
+
+Original root workflows/source remain for the older shop version. The legacy Linux workflow excludes this test branch; the new Windows workflow triggers only on employee source/workflow changes, gates portable packaging on green checks and publishes a prerelease ZIP/checksum. Main behavior is preserved. Doc-only updates do not rerun unchanged application checks. No merge or production deployment has occurred.
