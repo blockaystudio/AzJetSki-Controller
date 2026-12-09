@@ -26,6 +26,7 @@ function controls(){
   }
   if(testMode)$('#sendEmail').disabled=true;
   $('#checkSign').disabled=testMode||!job||Boolean($('#checkSign').dataset.busy);
+  if(testMode||!job)$('#pdfPreview').removeAttribute('href');
   $('#pdfPreview').setAttribute('aria-disabled',String(testMode||!job));
   $('#pdfPreview').tabIndex=job&&!testMode?0:-1;
 }

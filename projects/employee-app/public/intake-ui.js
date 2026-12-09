@@ -7,10 +7,33 @@ const unitName = unit => [unit?.year, unit?.make, unit?.model].filter(Boolean).j
 const jobUrl = id => `/?view=workorders&workOrderId=${encodeURIComponent(id)}`;
 const blank = () => ({step:1, customer:null, unit:null, job:null, customerMode:'search', unitMode:'select', query:'', customerDraft:{state:'AZ',billing_state:'AZ',billing_same_as_service:true}, unitDraft:{category:'PWC'}, jobDraft:{estimate_total:'140.00',diagnostic_mode:'diagnostic',priority:'normal',assigned_user_id:''}, custodyDraft:{checkIn:false}, assignmentDone:false, checkinDone:false, complete:false, dirty:false, pending:null, uncertain:null});
 
+const intakeServices = {
+  diagnostic: {
+    label:'Diagnostic service', estimate:'140.00',
+    terms:'The initial diagnostic estimate is $140. The diagnostic fee will be waived if repairs are authorized with us. The customer must sign before diagnostic work begins.'
+  },
+  specific_work: {
+    label:'Specific work without diagnostics', estimate:'0.00',
+    terms:'No diagnostic fee applies. Prepare a separate repair estimate and obtain the customer’s signature before starting the requested work.'
+  }
+};
+function serviceMode(draft) {
+  return draft.diagnostic_mode === 'specific_work' ? 'specific_work' : 'diagnostic';
+}
+function employeeJobRequest(draft) {
+  const mode=serviceMode(draft),complaint=String(draft.complaint||'').trim(),requested=String(draft.requestedWork||'').trim();
+  if(draft.diagnostic_mode&&!Object.hasOwn(intakeServices,draft.diagnostic_mode))throw Error('Choose diagnostic service or specific work without diagnostics.');
+  if(complaint.length<3)throw Error('Record the customer complaint before creating this intake.');
+  if(mode==='specific_work'&&requested.length<5)throw Error('Describe the specific work requested without diagnostics.');
+  return {...draft,diagnostic_mode:mode,estimate_total:intakeServices[mode].estimate,requestedWork:requested,
+    complaint:requested?complaint+'\nRequested details: '+requested:complaint,authorized_work:''};
+}
+
 // Persist each accepted identity before the next operation, and never replay an
 // uncertain write. Appointment repair creation also has a retained server link.
 export class IntakeSession {
-  constructor({request, persist = () => {}, draft = {}}) {
+  constructor({request, persist = () => {}, draft = {}, employeeApp = false}) {
+    this.employeeApp = employeeApp;
     this.request = request;
     this.persist = persist;
     this.state = {...blank(), ...draft, unitDraft:{...blank().unitDraft,...draft.unitDraft}};
@@ -49,6 +72,13 @@ export class IntakeSession {
     finally { this.busy = false; this.save(); }
   }
   async mutate(kind, path, body, accept) {
+    if(this.employeeApp){
+      const source={customer:this.state.customerDraft,unit:this.state.unitDraft,job:this.state.jobDraft}[kind];
+      if(source){
+        source.requestKey ||= body.requestKey || crypto.randomUUID();
+        body={...body,requestKey:source.requestKey,employeeMode:true};
+      }
+    }
     this.state.pending = kind;
     this.save();
     try {
@@ -103,6 +133,7 @@ export class IntakeSession {
       if (!s.customer || !s.unit || Number(s.unit.customer_id) !== Number(s.customer.id)) throw Error('Choose this customer’s vehicle before creating the repair.');
       if(s.appointmentId && (Number(s.customer.id)!==Number(s.appointmentCustomerId) || (s.appointmentVehicleId && Number(s.unit.id)!==Number(s.appointmentVehicleId)))) throw Error('Use this appointment’s exact customer and vehicle.');
       if (!s.job) {
+        const jobRequest=this.employeeApp ? employeeJobRequest(s.jobDraft) : s.jobDraft;
         if(s.appointmentId) {
           const context=await this.request(`/api/shop/schedule/${s.appointmentId}/intake-context`);
           if(!context.canPrepare || Number(context.customer?.id)!==Number(s.customer.id) || (context.appointment.vehicle_id && Number(context.appointment.vehicle_id)!==Number(s.unit.id))) throw Error(context.blockedReason || 'This appointment changed. Review its customer and vehicle in Scheduled arrivals.');
@@ -110,7 +141,7 @@ export class IntakeSession {
         }
         s.jobRef ||= 'OT-' + crypto.randomUUID().slice(0, 8).toUpperCase();
         this.save();
-        await this.mutate('job', '/api/pos/work-orders', {...s.jobDraft, ref_number:s.jobRef, customer_id:s.customer.id, vehicle_id:s.unit.id,...(s.appointmentId ? {appointment_id:s.appointmentId} : {})}, result => {
+        await this.mutate('job', '/api/pos/work-orders', {...jobRequest, ref_number:s.jobRef, customer_id:s.customer.id, vehicle_id:s.unit.id,...(s.appointmentId ? {appointment_id:s.appointmentId} : {})}, result => {
           if (!Number.isSafeInteger(result.id)) throw Error('Repair save could not be confirmed.');
           if(s.appointmentId && result.appointmentId!==s.appointmentId) throw Error('The appointment repair link could not be confirmed.');
           s.job = result;
@@ -235,13 +266,28 @@ export async function mountIntake(root) {
     return `<h2 id="stepHeading" tabindex="-1">2. Choose vehicle</h2><p>Vehicles owned by ${esc(s().customer.name)}. Choose the machine arriving for this repair.</p><div id="unitChoices">${unitResults(vehicles)}</div>${buttons(s().appointmentId?null:1,s().appointmentVehicleId?'':'<button class="btn primary" type="button" id="newUnit">Add a vehicle</button>')}`;
   }
   function jobStep() {
-    const j=s().jobDraft;
-    return `<h2 id="stepHeading" tabindex="-1">3. Service request</h2><form id="jobDetails"><label class="field">Customer complaint<textarea name="complaint" required>${esc(j.complaint)}</textarea></label><div class="form-grid">${field('Basic estimate ($)','estimate_total',j.estimate_total,'type="number" min="0" step="0.01" inputmode="decimal" required')}<label class="field">Assigned employee<select name="assigned_user_id"><option value="">Unassigned</option>${staff.map(u=>`<option value="${u.id}" ${String(j.assigned_user_id)===String(u.id)?'selected':''}>${esc(u.displayName||u.username)} · ${esc(u.role.replaceAll('_',' '))}</option>`).join('')}</select></label><label class="field">Priority<select name="priority">${['normal','high','urgent'].map(p=>`<option ${j.priority===p?'selected':''}>${p}</option>`).join('')}</select></label></div><p class="muted">The basic estimate is the initial total. Add itemized parts, labor, and customer authorization in the job workspace.</p>${buttons(2,'<button class="btn primary">Review intake</button>')}</form>`;
+    const j=s().jobDraft,mode=serviceMode(j);
+    const estimate=me.employeeApp ? `<label class="field">Service request<select name="diagnostic_mode" aria-describedby="diagnosticTerms">
+      ${Object.entries(intakeServices).map(([key,item])=>`<option value="${key}" ${key===mode?'selected':''}>${esc(item.label)}</option>`).join('')}
+      </select></label><p id="diagnosticTerms" class="notice" role="status">${esc(intakeServices[mode].terms)}</p>
+      <label class="field"><span id="requestedWorkLabel">${mode==='specific_work'?'Specific work requested':'Requested work or symptoms (optional)'}</span>
+      <textarea name="requestedWork" maxlength="3000" ${mode==='specific_work'?'required minlength="5"':''}>${esc(j.requestedWork)}</textarea></label>`
+      : field('Basic estimate ($)','estimate_total',j.estimate_total,'type="number" min="0" step="0.01" inputmode="decimal" required');
+    return `<h2 id="stepHeading" tabindex="-1">3. Service request</h2><form id="jobDetails">
+      <label class="field">Customer complaint<textarea name="complaint" ${me.employeeApp?'minlength="3" maxlength="6000"':''} required>${esc(j.complaint)}</textarea></label>
+      ${estimate}<div class="form-grid"><label class="field">Assigned employee<select name="assigned_user_id"><option value="">Unassigned</option>${staff.map(u=>`<option value="${u.id}" ${String(j.assigned_user_id)===String(u.id)?'selected':''}>${esc(u.displayName||u.username)} · ${esc(u.role.replaceAll('_',' '))}</option>`).join('')}</select></label>
+      <label class="field">Priority<select name="priority">${['normal','high','urgent'].map(p=>`<option ${j.priority===p?'selected':''}>${p}</option>`).join('')}</select></label></div>
+      ${me.employeeApp?'':'<p class="muted">The basic estimate is the initial total. Add itemized parts, labor, and customer authorization in the job workspace.</p>'}${buttons(2,'<button class="btn primary">Review intake</button>')}</form>`;
   }
   function reviewStep() {
     const onSite=lot.find(row=>Number(row.vehicle_id)===s().unit.id), d=s().custodyDraft, assigned=staff.find(u=>String(u.id)===String(s().jobDraft.assigned_user_id));
+    const draft=s().jobDraft,service=intakeServices[serviceMode(draft)];
+    const serviceReview=!me.employeeApp
+      ? `<dt>Basic estimate</dt><dd>${new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(draft.estimate_total)||0)}</dd>`
+      : s().job ? '<dt>Service request</dt><dd>See the saved work order for its accepted estimate and terms.</dd>'
+      : `<dt>Service request</dt><dd>${esc(service.label)}</dd>${draft.requestedWork?`<dt>Requested work</dt><dd>${esc(draft.requestedWork)}</dd>`:''}<dt>Diagnostic fee and authorization</dt><dd>${esc(service.terms)}</dd>`;
     const otherLotJob=onSite?.work_order_id && Number(onSite.work_order_id)!==Number(s().job?.id);
-    return `<h2 id="stepHeading" tabindex="-1">4. Review &amp; check in</h2><dl class="intake-summary"><dt>Customer complaint</dt><dd>${esc(s().jobDraft.complaint)}</dd><dt>Basic estimate</dt><dd>${new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(s().jobDraft.estimate_total)||0)}</dd><dt>Assigned employee</dt><dd>${esc(assigned?.displayName||assigned?.username||'Unassigned')}</dd><dt>Priority</dt><dd>${esc(s().jobDraft.priority)}</dd></dl>${s().job?`<p class="success">Repair ${esc(s().job.ref_number)} is saved. Continue to finish the remaining intake steps.</p><p><a href="${jobUrl(s().job.id)}">Open saved job</a></p>`:''}<form id="completeIntake">${onSite?`<p class="notice">Already checked in${onSite.lot_location?' at '+esc(onSite.lot_location):''}${onSite.keys_tag?' · Key '+esc(onSite.keys_tag):''}. ${otherLotJob?`This vehicle is on site for another saved repair. <a href="${jobUrl(onSite.work_order_id)}">Open the existing lot job</a> before continuing.`:'The exact saved lot association will be retained.'}</p>`:`<label class="check-row"><input type="checkbox" name="checkIn" ${d.checkIn?'checked':''} ${s().checkinDone?'disabled':''}> Vehicle is here — continue to phone check-in</label><p class="notice" id="checkinFields" ${d.checkIn?'':'hidden'}>Create the repair, then use the phone check-in procedure to record parking, keys, condition, and photos.</p>`}${buttons(s().job?null:3,`<button class="btn primary" ${otherLotJob?'disabled':''}>${s().job?'Finish saved repair intake':'Create repair'}</button>`)}</form>`;
+    return `<h2 id="stepHeading" tabindex="-1">4. Review &amp; check in</h2><dl class="intake-summary"><dt>Customer complaint</dt><dd>${esc(s().jobDraft.complaint)}</dd>${serviceReview}<dt>Assigned employee</dt><dd>${esc(assigned?.displayName||assigned?.username||'Unassigned')}</dd><dt>Priority</dt><dd>${esc(s().jobDraft.priority)}</dd></dl>${s().job?`<p class="success">Repair ${esc(s().job.ref_number)} is saved. Continue to finish the remaining intake steps.</p><p><a href="${jobUrl(s().job.id)}">Open saved job</a></p>`:''}<form id="completeIntake">${onSite?`<p class="notice">Already checked in${onSite.lot_location?' at '+esc(onSite.lot_location):''}${onSite.keys_tag?' · Key '+esc(onSite.keys_tag):''}. ${otherLotJob?`This vehicle is on site for another saved repair. <a href="${jobUrl(onSite.work_order_id)}">Open the existing lot job</a> before continuing.`:'The exact saved lot association will be retained.'}</p>`:`<label class="check-row"><input type="checkbox" name="checkIn" ${d.checkIn?'checked':''} ${s().checkinDone?'disabled':''}> Vehicle is here — continue to phone check-in</label><p class="notice" id="checkinFields" ${d.checkIn?'':'hidden'}>Create the repair, then use the phone check-in procedure to record parking, keys, condition, and photos.</p>`}${buttons(s().job?null:3,`<button class="btn primary" ${otherLotJob?'disabled':''}>${s().job?'Finish saved repair intake':'Create repair'}</button>`)}</form>`;
   }
   function recoveryPanel() {
     const issue=s().uncertain, labels={customer:'Find saved customer',unit:'Find saved vehicle',job:'Find saved repair',assignment:'Check saved assignment',checkin:'Check lot status'};
@@ -267,7 +313,21 @@ export async function mountIntake(root) {
     on('#customerSearch','onsubmit',act(async()=>{await searchCustomers();}));
     on('#customerCreate','onsubmit',act(async()=>{await session.createCustomer({...s().customerDraft});if(!s().uncertain&&s().customer)await readVehicles();}));
     on('#unitCreate','onsubmit',act(async()=>{await session.createUnit({...s().unitDraft});}));
-    on('#jobDetails','onsubmit',act(async()=>{session.touch();await goStep(4);}));
+    on('#jobDetails [name=diagnostic_mode]','onchange',event=>{
+      const mode=event.target.value,form=event.target.form,specific=mode==='specific_work';
+      get('#diagnosticTerms').textContent=intakeServices[mode].terms;
+      get('#requestedWorkLabel').textContent=specific?'Specific work requested':'Requested work or symptoms (optional)';
+      form.elements.requestedWork.required=specific;
+      form.elements.requestedWork.minLength=specific?5:0;
+    });
+    on('#jobDetails','onsubmit',act(async event=>{
+      if(me.employeeApp){
+        const draft=s().jobDraft,inputs=event.currentTarget.elements;
+        for(const name of ['complaint','requestedWork','diagnostic_mode','assigned_user_id','priority'])draft[name]=inputs[name].value;
+        draft.estimate_total=employeeJobRequest(draft).estimate_total;
+      }
+      session.touch();await goStep(4);
+    }));
     on('#completeIntake','onsubmit',act(async()=>{await session.finish();}));
     root.querySelectorAll('[data-customer], [data-recover-customer]').forEach(button=>button.onclick=act(()=>selectCustomer(button.dataset.customer||button.dataset.recoverCustomer)));
     root.querySelectorAll('[data-unit]').forEach(button=>button.onclick=act(async()=>{if(s().uncertain)vehicles=recovery;selectUnit(button.dataset.unit);}));
@@ -331,7 +391,7 @@ export async function mountIntake(root) {
       if(!intakeRoles.includes(me.user.role)){root.innerHTML=`<main class="container">${dailyNavigation(me.user.role)}<section class="card"><h1>Repair intake requires service desk access</h1><p>Owners, managers, service writers, and advisors can create repair intake records.</p><a class="btn" href="/">Return to your workspace</a></section></main>`;return;}
       storageKey='ownertracker:intake:'+me.user.id;
       let draft={};try{draft=JSON.parse(sessionStorage.getItem(storageKey)||'{}');}catch{}
-      session=new IntakeSession({request:intakeRequest,persist,draft});
+      session=new IntakeSession({request:intakeRequest,persist,draft,employeeApp:me.employeeApp===true});
       const results=await Promise.all([read('/api/staff?assignment=1'),read('/api/shop/queues')]);
       staff=results[0].users.filter(user=>user.active);lot=results[1].inLot;
       const params=new URLSearchParams(location.search),customerId=params.get('customerId'),vehicleId=params.get('vehicleId'),appointmentId=params.get('appointmentId') || s().appointmentId;

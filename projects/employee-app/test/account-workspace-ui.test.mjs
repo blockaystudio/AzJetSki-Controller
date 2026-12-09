@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {mountAccountWorkspace, renderAccountWorkspace, accountCorrections, returnableStockSales} from '../public/account-workspace.js';
 import {rememberEditRevisions} from '../public/edit-revisions-ui.js';
+import {createUnsavedGuard} from '../public/job-workspace.js';
 
 const deferred = () => { let resolve; const promise = new Promise(done => resolve = done); return {promise, resolve}; };
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -275,38 +276,83 @@ test('physical returns offer only unreturned stock from the selected credit invo
 });
 
 const accountingSource = fs.readFileSync(new URL('../public/accounting-ui.js', import.meta.url), 'utf8').replace(/^import [^\r\n]*;\r?\n/gm, '');
-function dailyCloseFixture({intercept = async () => null} = {}) {
+function dailyCloseFixture({intercept = async () => null, confirmLeave = () => false} = {}) {
   const nodes = new Map(), requests = [];
-  class Node {
-    constructor(id) { this.id = id; this.elements = {}; this.dataset = {}; this.value = ''; this.checked = false; this.disabled = false; this.textContent = ''; }
+  const location = new URL('https://fixture.test/accounting.html');
+  const window = new EventTarget(), document = new EventTarget();
+  const entries = [{state:null, href:location.href}];
+  let cursor = 0;
+  const history = {
+    get state(){return entries[cursor].state;},
+    replaceState(state, _title, url){
+      location.href = new URL(url, location).href;
+      entries[cursor] = {state:structuredClone(state), href:location.href};
+    },
+    pushState(state, title, url){
+      entries.splice(++cursor);
+      this.replaceState(state, title, url);
+    },
+    go(delta){
+      const target = cursor + delta;
+      if (!delta || target < 0 || target >= entries.length) return;
+      queueMicrotask(() => {
+        cursor = target;
+        location.href = entries[target].href;
+        const event = Object.assign(new Event('popstate'), {state:entries[target].state});
+        window.dispatchEvent(event);
+      });
+    }
+  };
+  class Node extends EventTarget {
+    constructor(id) {
+      super();
+      this.id = id; this.elements = []; this.dataset = {}; this.value = ''; this.disabled = false; this.textContent = ''; this.isConnected = true;
+    }
     set innerHTML(html) {
       this.html = html;
       if (this.id !== 'day') return;
+      const previous = nodes.get('#closeForm');
+      if (previous) previous.isConnected = false;
       nodes.delete('#closeForm');
       if (html.includes('id="closeForm"')) {
         const form = new Node('closeForm');
-        for (const [name, value] of Object.entries({cashCounted:'50.25', openingFloat:'0.00', cashPaidOut:'0.00', cardVerified:'-10.00', zelleVerified:'12.75', notes:'Verified close details', verified:'', taxReview:''})) form.elements[name] = {value, checked:['verified', 'taxReview'].includes(name)};
+        const reviewed = {cashCounted:'50.25', openingFloat:'0.00', cashPaidOut:'0.00', cardVerified:'-10.00', zelleVerified:'12.75', notes:'Verified close details', verified:'', taxReview:''};
+        for (const [name, value] of Object.entries(reviewed)) {
+          const checked = ['verified', 'taxReview'].includes(name);
+          const field = {name, value, defaultValue:value, checked, defaultChecked:checked, type:checked?'checkbox':'text'};
+          form.elements.push(field); form.elements[name] = field;
+        }
         nodes.set('#closeForm', form);
       }
     }
     get innerHTML() { return this.html; }
-    querySelectorAll() { return []; }
-    reset() {}
+    querySelectorAll(selector) {
+      const form = this.id === 'day' && nodes.get('#closeForm');
+      return selector === 'form' && form ? [form] : [];
+    }
+    reset() { for (const field of this.elements) { field.value=field.defaultValue; field.checked=field.defaultChecked; } }
+    replaceChildren() { this.innerHTML = ''; }
     removeAttribute(name) { delete this[name]; }
   }
   for (const id of ['day', 'account', 'message', 'exportCsv', 'login', 'workspace', 'signOut', 'loginForm', 'selectAccount', 'selectDay']) nodes.set('#' + id, new Node(id));
   nodes.get('#selectAccount').elements = {scope:{value:'repair'}, account:new Node('accountSelect')};
   nodes.get('#selectDay').elements = {date:{value:''}};
-  const context = vm.createContext({document:{querySelector:selector => nodes.get(selector) || null}, location:{search:''}, URLSearchParams, Intl, Date, crypto:globalThis.crypto, mountAccountWorkspace(){throw Error('Unexpected account mount');}, fetch:async (url, options) => {
-    const body = options.body ? JSON.parse(options.body) : undefined;
-    requests.push({url, method:options.method, body});
-    const custom = await intercept(url, options, body);
-    if (custom) return custom;
-    const data = url === '/api/me' ? {user:{role:'owner', username:'Fictional owner'}} : url === '/api/work-orders' ? {workOrders:[]} : options.method === 'POST' ? {id:1} : {date:new URL(url, 'http://fixture.test').searchParams.get('date'), basis:'Confirmed combined funds', methods:{cash:{receivedCents:5025, refundCents:0, netCents:5025, count:2}}, creditedTaxCents:0, invoiceReview:[], priorCloses:[]};
-    return {ok:true, json:async () => data};
-  }});
+  document.querySelector = selector => nodes.get(selector) || null;
+  const context = vm.createContext({
+    document, window, history, location, Event, URLSearchParams, Intl, Date, crypto:globalThis.crypto,
+    createUnsavedGuard:(node, options) => createUnsavedGuard(node, {...options, confirmLeave}),
+    mountAccountWorkspace(){throw Error('Unexpected account mount');},
+    fetch:async (url, options) => {
+      const body = options.body ? JSON.parse(options.body) : undefined;
+      requests.push({url, method:options.method, body});
+      const custom = await intercept(url, options, body);
+      if (custom) return custom;
+      const data = url === '/api/me' ? {user:{role:'owner', username:'Fictional owner'}} : url === '/api/work-orders' ? {workOrders:[]} : options.method === 'POST' ? {id:1} : {date:new URL(url, location).searchParams.get('date'), basis:'Confirmed combined funds', methods:{cash:{receivedCents:5025, refundCents:0, netCents:5025, count:2}}, creditedTaxCents:0, invoiceReview:[], priorCloses:[]};
+      return {ok:true, json:async () => data};
+    }
+  });
   vm.runInContext(accountingSource, context);
-  return {nodes, requests, context, async ready(){for(let i=0;i<5;i++)await tick();}, date(value){const field=nodes.get('#selectDay').elements.date;field.value=value;field.oninput();}, submit(form=nodes.get('#closeForm')){return form.onsubmit({preventDefault(){}});}};
+  return {nodes, requests, context, history, location, async ready(){for(let i=0;i<5;i++)await tick();}, date(value){const field=nodes.get('#selectDay').elements.date;field.value=value;field.oninput();}, submit(form=nodes.get('#closeForm')){return form.onsubmit({preventDefault(){}});}};
 }
 
 test('daily close invalidates old-date forms before a newly selected business day is loaded', async () => {
@@ -349,3 +395,36 @@ test('daily close retry keeps its key and date while changed counts get a fresh 
   assert.notEqual(posts[1].body.idempotencyKey, posts[2].body.idempotencyKey);
 });
 
+
+test('Back preserves an edited daily close when declined, and Forward restores its business date after leaving', async () => {
+  let discard = false;
+  const prompts = [];
+  const f = dailyCloseFixture({confirmLeave:message => { prompts.push(message); return discard; }});
+  await f.ready();
+  const initial = f.nodes.get('#selectDay').elements.date.value;
+  const date = initial === '2018-06-20' ? '2018-06-21' : '2018-06-20';
+  f.date(date);
+  await f.submit(f.nodes.get('#selectDay'));
+  await f.ready();
+  assert.equal(f.location.searchParams.get('date'), date);
+  const close = f.nodes.get('#closeForm');
+  f.nodes.get('#day').dispatchEvent(new Event('focusin'));
+  close.elements.cashCounted.value = '101.25';
+  f.history.go(-1);
+  await f.ready();
+  assert.equal(prompts.length, 1);
+  assert.equal(f.location.searchParams.get('date'), date);
+  assert.equal(f.nodes.get('#closeForm'), close);
+  assert.equal(close.elements.cashCounted.value, '101.25');
+  discard = true;
+  f.history.go(-1);
+  await f.ready();
+  assert.equal(prompts.length, 2);
+  assert.equal(f.nodes.get('#selectDay').elements.date.value, initial);
+  assert.notEqual(f.nodes.get('#closeForm'), close);
+  f.history.go(1);
+  await f.ready();
+  assert.equal(f.nodes.get('#selectDay').elements.date.value, date);
+  assert.match(f.nodes.get('#day').innerHTML, new RegExp(date));
+  assert.equal(f.requests.some(request => request.method === 'POST'), false);
+});

@@ -7,9 +7,9 @@ const customer = {id:21,name:'Fictional Intake Customer',address_line1:'123 Exam
 const unit = {id:31,customer_id:21,make:'Example Marine',model:'Second Unit'};
 const job = {id:41,ref_number:'OT-FICTIONAL'};
 const failure = (message, status) => Object.assign(Error(message), status ? {status} : {});
-function fixture({intercept=async()=>null,draft={}}={}) {
+function fixture({intercept=async()=>null,draft={},employeeApp=false}={}) {
   const requests=[],snapshots=[];
-  const session=new IntakeSession({draft,persist:state=>snapshots.push(structuredClone(state)),request:async(path,method='GET',body,record)=>{
+  const session=new IntakeSession({draft,employeeApp,persist:state=>snapshots.push(structuredClone(state)),request:async(path,method='GET',body,record)=>{
     const call={path,method,body,record};requests.push(call);
     const result=await intercept(call);if(result)return result;
     if(path==='/api/pos/customers')return {customer};
@@ -255,3 +255,57 @@ test('an unconfirmed appointment job link is uncertain and cannot replay a creat
   assert.equal(f.session.state.uncertain.kind,'job');assert.equal(await f.session.finish(),false);assert.equal(f.posts().length,1);
 });
 
+
+test('new employee appointment uses the $140 diagnostic and retains the create key after a rejected attempt',async()=>{
+  let rejectOnce=true;
+  const first=fixture({employeeApp:true,intercept:async call=>{
+    if(call.path==='/api/pos/work-orders'&&rejectOnce){
+      rejectOnce=false;
+      throw failure('Correct the input before retrying',400);
+    }
+  }});
+  first.session.applyAppointment(appointmentContext());
+  first.session.state.jobDraft.estimate_total='287.50';
+  await assert.rejects(first.session.finish(),/Correct the input/);
+  const original=first.posts()[0].body;
+  assert.equal(original.estimate_total,'140.00');
+  assert.equal(original.diagnostic_mode,'diagnostic');
+  assert.match(original.requestKey,/^[\w-]{8,160}$/);
+
+  const retry=fixture({employeeApp:true,draft:first.snapshots.at(-1)});
+  await retry.session.finish();
+  const confirmed=retry.posts()[0].body;
+  assert.equal(confirmed.requestKey,original.requestKey);
+  assert.equal(confirmed.ref_number,original.ref_number);
+  assert.equal(confirmed.appointment_id,51);
+  assert.equal(confirmed.customer_id,customer.id);
+  assert.equal(confirmed.vehicle_id,unit.id);
+  assert.equal(retry.session.state.job.appointmentId,51);
+});
+
+test('employee scheduled specific work retains the requested scope and carries no diagnostic fee',async()=>{
+  const f=fixture({employeeApp:true});
+  f.session.applyAppointment(appointmentContext());
+  f.session.state.jobDraft.diagnostic_mode='specific_work';
+  await assert.rejects(f.session.finish(),/Describe the specific work/);
+  assert.equal(f.posts().length,0);
+  f.session.state.jobDraft.requestedWork='  Fit the supplied fictional seat latch.  ';
+  await f.session.finish();
+  const body=f.posts()[0].body;
+  assert.equal(body.diagnostic_mode,'specific_work');
+  assert.equal(body.estimate_total,'0.00');
+  assert.equal(body.requestedWork,'Fit the supplied fictional seat latch.');
+  assert.equal(body.complaint,'Fictional saved complaint\nRequested details: Fit the supplied fictional seat latch.');
+  assert.equal(body.authorized_work,'');
+  assert.equal(body.appointment_id,51);
+  assert.equal(f.session.state.checkinDone,false);
+});
+
+test('employee intake resume does not modify a previously saved repair estimate or its terms',async()=>{
+  const retained=prepared({job,assignmentDone:true,jobDraft:{estimate_total:'287.50',complaint:'Earlier agreement'}});
+  const f=fixture({employeeApp:true,draft:retained});
+  await f.session.finish();
+  assert.equal(f.posts().length,0);
+  assert.equal(f.requests.some(call=>call.method==='PATCH'),false);
+  assert.deepEqual(f.session.state.jobDraft,{estimate_total:'287.50',complaint:'Earlier agreement'});
+});

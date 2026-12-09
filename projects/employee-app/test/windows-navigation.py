@@ -38,7 +38,10 @@ def route_of(url):
 
 def safe_url(url):
     path, query = route_of(url)
-    known = {'view', 'tab', 'job', 'workOrderId', 'checkin', 'queue', 'step', 'retailId', 'date', 'appointmentId', 'customerId', 'vehicleId'}
+    known = {
+        'view', 'tab', 'job', 'workOrderId', 'checkin', 'queue', 'step', 'retailId',
+        'date', 'appointmentId', 'customerId', 'vehicleId', 'cartId', 'open', 'new',
+    }
     params = [f'{key}={value}' for key, value in query.items() if key in known]
     return path + ('?' + '&'.join(params) if params else '')
 
@@ -61,10 +64,13 @@ def response_for(page, path, method):
     )
 
 
-def submit(page, form, path, *, method='POST', statuses=(200, 201)):
+def submit(page, form, path, *, method='POST', statuses=(200, 201), require_request_key=False):
     with response_for(page, path, method) as event:
         form.locator('button[type=submit], button:not([type])').first.click()
     assert event.value.status in statuses, f'{method} {path} returned {event.value.status}'
+    if require_request_key:
+        key = event.value.request.post_data_json.get('requestKey')
+        assert isinstance(key, str) and len(key) >= 16, f'{method} {path} did not send a save request key'
     return event.value.json()
 
 
@@ -88,8 +94,9 @@ def choose_destination(page, path, **parameters):
         if query != parameters:
             continue
         link = links.nth(i)
-        if not link.is_visible():
+        if link.evaluate("(item) => item.closest('.shop-nav__more')?.open === false"):
             more(page).click()
+            expect(nav.locator('.shop-nav__more')).to_have_attribute('open', '')
         expect(link).to_be_visible()
         link.click()
         return
@@ -227,7 +234,7 @@ class Audit:
         page.locator('input[name=password]').fill(account['password'])
         page.get_by_role('button', name='Sign in', exact=True).click()
         expect(navigation(page)).to_be_visible()
-        identity = page.get_by_text(account['displayName'], exact=key != 'parts').first
+        identity = page.get_by_text(account['displayName'], exact=key not in {'parts', 'viewer'}).first
         expect(identity).to_be_visible()
 
     def capture(self, name, *, page=None, evidence=True):
@@ -237,6 +244,8 @@ class Audit:
             return
         filename = f'windows-navigation-{self.channel}-{name}.png'
         try:
+            if page.locator('input[type=password]:visible').count():
+                return
             page.screenshot(path=self.screens / filename, animations='disabled', timeout=6000)
             if evidence:
                 self.evidence.setdefault(self.channel, []).append((name, filename))
@@ -308,6 +317,25 @@ class Audit:
             }
             self.suite.accounts.append(account)
             self.suite.owner.call('/api/users', 'POST', account, 201)
+        # A local fixture makes the read-only cart review actionable without
+        # placing an order or invoking the disabled desktop queue.
+        pending_job = self.seed_guide['jobs']['waitingParts']['id']
+        with self.suite.database() as db:
+            vendor = db.execute("SELECT id FROM vendors WHERE code = 'TMS'").fetchone()[0]
+            part = db.execute(
+                'SELECT id FROM part_requirements WHERE work_order_id = ? ORDER BY id LIMIT 1',
+                (pending_job,),
+            ).fetchone()[0]
+            self.cart = db.execute(
+                "INSERT INTO procurement_carts (vendor_id, status, total) VALUES (?, 'draft', 9.50)",
+                (vendor,),
+            ).lastrowid
+            db.execute(
+                '''INSERT INTO procurement_cart_lines
+                   (cart_id, part_requirement_id, work_order_id, vendor_sku, description, qty, unit_cost, available_qty)
+                   VALUES (?, ?, ?, 'FICTIONAL-NAV-CART-01', 'Fictional cart review part', 1, 9.50, 1)''',
+                (self.cart, part, pending_job),
+            )
 
     def no_overflow(self, page, control=None):
         sizes = page.evaluate("""() => ({
@@ -386,32 +414,57 @@ class Audit:
         self.capture('desktop-launcher' if page.viewport_size['width'] > 400 else 'phone-launcher')
         self.step('Open Shop desktop from global navigation')
         toggle = more(page)
+        panel = navigation(page).locator('.shop-nav__panel')
+        expect(panel).not_to_be_visible()
         toggle.focus()
         expect(toggle).to_be_focused()
+        closed = toggle.bounding_box()
         page.keyboard.press('Enter')
         expect(navigation(page).locator('.shop-nav__more')).to_have_attribute('open', '')
+        expect(panel).to_be_visible()
+        first_link = panel.locator('a[data-shop-area]').first
+        expect(first_link).to_be_visible()
+        assert first_link.evaluate("""link => {
+            const bounds = link.getBoundingClientRect();
+            const target = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+            return target === link || link.contains(target);
+        }"""), 'The open More menu link does not receive pointer input'
+        if page.viewport_size['width'] == 390:
+            opened = toggle.bounding_box()
+            assert closed and opened and all(abs(opened[axis] - closed[axis]) <= 2 for axis in ('x', 'y')), (
+                f'Opening More moved its phone-width toggle from {closed} to {opened}'
+            )
         self.no_overflow(page, navigation(page))
         self.capture('desktop-more' if page.viewport_size['width'] > 400 else 'phone-more')
         page.keyboard.press('Enter')
         expect(navigation(page).locator('.shop-nav__more[open]')).to_have_count(0)
+        expect(panel).not_to_be_visible()
         self.step('Open and close More with the keyboard')
         page.get_by_role('link', name='Open Sales / POS', exact=True).click()
         expect(page.locator('#newRetail')).to_be_visible()
         self.primary(page, primary)
+        retail_url = page.url
+        assert route_of(retail_url)[0] == '/shop-ops.html'
+        assert route_of(retail_url)[1].get('tab') == 'retail'
         self.step('Open counter sales from the desktop primary action')
         page.go_back(wait_until='domcontentloaded')
         expect(page.get_by_role('link', name='Open Calendar', exact=True)).to_be_visible()
+        expect(page).to_have_url(self.suite.base + '/desktop.html')
         self.primary(page, primary)
         page.go_forward(wait_until='domcontentloaded')
-        expect(heading(page, 'Counter Sales & Special Orders')).to_be_visible()
+        expect(page).to_have_url(retail_url)
+        expect(page.locator('#newRetail')).to_be_visible()
         self.primary(page, primary)
         self.step('Browser Back and Forward restore desktop and sales')
         choose_destination(page, '/shop-ops.html', tab='schedule')
         expect(page.locator('#newAppointment')).to_be_visible()
         self.primary(page, primary)
         self.step('Open Calendar directly from the same navigation on Sales')
+        back_target = navigation(page).locator('.shop-nav__back').get_attribute('href') or ''
         in_app_back(page)
-        expect(heading(page, 'Counter Sales & Special Orders')).to_be_visible()
+        expect(page, f'Calendar Back href was {safe_url(back_target)}').to_have_url(retail_url)
+        expect(page.locator('#newRetail')).to_be_visible()
+        expect(navigation(page).locator('[data-shop-area=sales]')).to_have_attribute('aria-current', 'page')
         self.primary(page, primary)
         self.step('Use visible Back to return from Calendar to Sales')
         choose_destination(page, '/employee.html', view='intake')
@@ -458,7 +511,7 @@ class Audit:
             ('/shop-management.html', 'schedule'): lambda: page.locator('#appointment'),
             ('/shop-management.html', 'connections'): lambda: page.locator('#content .management-grid').first,
             ('/shop-reports.html', ''): lambda: page.locator('#report .report-metrics'),
-            ('/accounting.html', ''): lambda: page.locator('#closeForm'),
+            ('/accounting.html', ''): lambda: heading(page, re.compile(r'repair and counter sales combined')),
             ('/billing.html', ''): lambda: page.locator('#jobs option').nth(1),
             ('/launch.html', ''): lambda: heading(page, 'Shop control center'),
             ('/legacy.html', ''): lambda: page.locator('h1:visible').first,
@@ -550,6 +603,42 @@ class Audit:
         expect(page.locator('#list a.job-link').first).to_be_visible()
         self.step('Work-order Back, Forward, refresh and explicit list return restore context')
 
+    def classic_records(self, page):
+        self.login(page)
+        choose_destination(page, '/', view='customers')
+        expect(heading(page, 'Customers')).to_be_visible()
+        open_summary(page, 'Add Customer')
+        new_customer = page.locator('#customerCreate')
+        name = 'Fictional Counter Directory Customer'
+        new_customer.locator('[name=name]').fill(name)
+        new_customer.locator('[name=phone]').fill('602-555-0188')
+        customer = submit(page, new_customer, '/api/pos/customers', statuses=(201,), require_request_key=True)['customer']
+        profile = f'/?view=customers&customerId={customer["id"]}'
+        expect(heading(page, name)).to_be_visible()
+        expect(page).to_have_url(self.suite.base + profile)
+        page.locator('#addUnit').click()
+        form = page.locator('#unitEdit')
+        expect(form.locator('[name=customer_id]')).to_have_value(str(customer['id']))
+        form.locator('[name=category]').select_option('Jet boat')
+        form.locator('[name=make]').fill('Fictional')
+        form.locator('[name=model]').fill('Directory Test Boat')
+        vin = 'NAV-FICTIONAL-UNIT-0188'
+        form.get_by_label('VIN', exact=True).fill(vin)
+        vehicle = submit(page, form, '/api/pos/vehicles', statuses=(201,), require_request_key=True)['vehicle']
+        expect(page).to_have_url(self.suite.base + profile)
+        expect(heading(page, name)).to_be_visible()
+        expect(page.locator(f'[data-unit="{vehicle["id"]}"]')).to_contain_text(vin)
+        page.reload(wait_until='domcontentloaded')
+        expect(heading(page, name)).to_be_visible()
+        expect(page.locator(f'[data-unit="{vehicle["id"]}"]')).to_contain_text(vin)
+        saved = self.suite.desk.call(f'/api/pos/customers/{customer["id"]}')['customer']
+        assert saved['name'] == name and saved['phone'] == '+16025550188'
+        assert [(v['id'], v['category'], v['vin']) for v in saved['vehicles']] == [
+            (vehicle['id'], 'Jet boat', vin),
+        ]
+        self.capture('new-customer-unit')
+        self.step('Create a customer and Jet boat from the directory; verify the exact VIN on the reopened profile')
+
     def frontdesk(self, page):
         self.login(page, 'frontdesk')
         routes = self.primary(page, ['Shop desktop', 'Sales / POS', 'Calendar', 'Check in', 'Jobs'])
@@ -605,6 +694,15 @@ class Audit:
         work_id = created.value.json()['id']
         expect(heading(page, 'Work order saved')).to_be_visible()
         self.step('Search returning customer, choose the second unit and save specific-work intake')
+        receipt = page.url
+        page.go_back()
+        expect(page.locator('#intake-receipt')).to_be_visible()
+        expect(page.locator('#intake-save')).to_have_count(0)
+        expect(page.locator('#intake-complaint')).to_have_count(0)
+        page.go_forward()
+        expect(page).to_have_url(receipt)
+        expect(heading(page, 'Work order saved')).to_be_visible()
+        self.step('Back after saving exposes a read-only intake step; Forward restores the saved receipt')
         page.locator(f'a[href="/vehicle-checkin.html?workOrderId={work_id}"]').click()
         expect(page.locator('#checkinForm')).to_be_visible()
         self.settled(page)
@@ -664,6 +762,13 @@ class Audit:
         page.go_forward()
         expect(page).to_have_url(re.compile('#'+re.escape(ids[1])+r'$'))
         self.step('Technician job section shortcuts are restored by Back and Forward')
+        page.locator('#employee-job-back').click()
+        expect(heading(page, 'My Jobs')).to_be_visible()
+        assigned = page.locator(f'[data-job="{self.job}"]')
+        expect(assigned).to_be_focused()
+        self.step('The work-order Back control skips its sections and restores focus to the same assigned job')
+        assigned.click()
+        expect(page.locator('#job-note')).to_be_visible()
         form = page.locator('#job-note')
         form.locator('[name=body]').fill(note_fixture())
         submit(page, form, f'/api/employee/jobs/{self.job}/notes')
@@ -712,12 +817,14 @@ class Audit:
     def owner_phone(self, page):
         self.login(page)
         choose_destination(page, '/owner.html')
-        expect(page.locator('#jobs')).to_be_visible()
+        expect(heading(page, 'Today')).to_be_visible()
         self.settled(page)
         page.locator('#jobs').click()
         expect(heading(page, 'Work Orders')).to_be_visible()
+        expect(page).to_have_url(re.compile(r'/owner\.html\?view=jobs$'))
         page.locator(f'[data-job="{self.job}"]').click()
         expect(heading(page, self.customer['name'])).to_be_visible()
+        expect(page).to_have_url(re.compile(rf'/owner\.html\?view=job&job={self.job}$'))
         self.settled(page)
         self.capture('owner-phone-job')
         page.go_back(wait_until='domcontentloaded')
@@ -728,14 +835,27 @@ class Audit:
         expect(heading(page, 'Work Orders')).to_be_visible()
         self.step('Owner phone: open a job from Work Orders and verify browser and visible return controls')
         page.locator('[data-owner-parent]').first.click()
-        expect(page.locator('#orders')).to_be_visible()
+        expect(heading(page, 'Today')).to_be_visible()
         page.locator('#orders').click()
         expect(heading(page, 'Supplier Carts')).to_be_visible()
         page.go_back(wait_until='domcontentloaded')
-        expect(page.locator('#orders')).to_be_visible()
+        expect(heading(page, 'Today')).to_be_visible()
         page.go_forward(wait_until='domcontentloaded')
         expect(heading(page, 'Supplier Carts')).to_be_visible()
         self.step('Owner phone: open Supplier Carts and restore the list with Back and Forward')
+        cart = page.locator(f'[data-owner-cart="{self.cart}"]')
+        cart.locator('summary').click()
+        expect(cart).to_have_attribute('open', '')
+        cart.locator(f'[data-review="{self.cart}"]').click()
+        expect(heading(page, 'Verify TMS Cart')).to_be_visible()
+        expect(page).to_have_url(re.compile(rf'/owner\.html\?view=review&cartId={self.cart}$'))
+        expect(page.locator('#verify')).to_contain_text('FICTIONAL-NAV-CART-01')
+        expect(page.locator('#verify')).to_contain_text('read-only in the test app')
+        expect(page.locator('#verify button[type=submit]')).to_have_count(0)
+        page.locator('[data-owner-parent]').click()
+        expect(heading(page, 'Supplier Carts')).to_be_visible()
+        expect(cart).to_have_attribute('open', '')
+        self.step('Review the exact fictional cart read-only and return to its open row')
 
     def private_signing(self, page):
         self.login(page, 'frontdesk')
@@ -839,6 +959,16 @@ class Audit:
         expect(page.locator('#job-note')).to_have_count(0)
         self.settled(page)
         self.step('A nonexistent work order recovers without a blank window')
+        page.goto(self.suite.base + '/intake.html', wait_until='domcontentloaded')
+        expect(heading(page, 'Repair intake requires service desk access')).to_be_visible()
+        expect(page.locator('#customerSearch')).to_have_count(0)
+        self.settled(page)
+        self.step('The legacy intake deep link shows a role explanation without customer records')
+        page.goto(self.suite.base + '/employee.html?view=intake', wait_until='domcontentloaded')
+        expect(heading(page, 'My Jobs')).to_be_visible()
+        expect(page.locator('#intake-search')).to_have_count(0)
+        self.settled(page)
+        self.step('The employee intake deep link returns a technician to assigned jobs')
 
     def operations(self, page):
         self.login(page)
@@ -872,19 +1002,45 @@ class Audit:
         form = page.locator('#newRetail')
         expect(form).to_be_visible()
         form.locator('[name=customerId]').select_option(str(self.customer['id']))
-        order = submit(page, form, '/api/shop/retail-orders')['order']
+        sale_note = 'Fictional navigation audit counter sale'
+        form.locator('[name=notes]').fill(sale_note)
+        with page.expect_navigation(wait_until='domcontentloaded'), response_for(page, '/api/shop/retail-orders', 'POST') as created:
+            form.get_by_role('button', name='Create Counter Sale', exact=True).click()
+        assert created.value.status == 201, f'Create counter sale returned {created.value.status}'
+        sale_path, sale_query = route_of(page.url)
+        assert sale_path == '/shop-ops.html' and sale_query.get('tab') == 'retail', safe_url(page.url)
+        sale_id = sale_query.get('retailId', '')
+        assert sale_id.isdigit(), 'After save, the sale had no persistent detail URL'
+        order_path = f'/api/shop/retail-orders/{sale_id}'
+        order = self.suite.desk.call(order_path)['order']
+        assert str(order['id']) == sale_id and order['customer_id'] == self.customer['id']
+        assert order['notes'] == sale_note
         detail = page.locator('#retailDetail')
         expect(detail).to_contain_text(order['invoice_number'])
+        expect(detail).to_contain_text(self.customer['name'])
         form = page.locator('#retailAdd')
+        issue = page.locator('#issueRetail')
+        prerequisite = detail.locator('[data-invoice-prerequisite]')
+        expect(issue).to_be_disabled()
+        expect(prerequisite).to_contain_text('Add a priced part before issuing the invoice.')
+        expect(prerequisite).to_be_visible()
+        expect(detail.get_by_role('table')).to_have_count(0)
+        assert form.evaluate("""form => Boolean(
+            form.compareDocumentPosition(document.querySelector('#issueRetail'))
+            & Node.DOCUMENT_POSITION_FOLLOWING
+        )"""), 'Invoice issuance precedes the part form on an empty sale'
         for name, value in {
             'description': 'Fictional navigation retail line', 'requestedSku': 'NAV-SYNTHETIC-SKU',
             'quantity': '1', 'unitCost': '10.00', 'unitPrice': '21.00',
         }.items():
             form.locator(f'[name={name}]').fill(value)
-        submit(page, form, f'/api/shop/retail-orders/{order["id"]}/lines')
-        expect(detail).to_contain_text('Fictional navigation retail line')
+        submit(page, form, f'{order_path}/lines')
+        line = detail.get_by_role('row').filter(has_text='Fictional navigation retail line')
+        expect(line).to_contain_text('$21.00')
+        expect(issue).to_be_enabled()
+        expect(prerequisite).to_have_count(0)
         self.capture('counter-sale')
-        self.step('Create a local fictional counter sale and retain its product line')
+        self.step('Create a fictional counter sale and verify invoice issuance becomes available after saving a priced part')
         page.locator('[data-counter-list]').click()
         expect(page.locator(f'[data-retail="{order["id"]}"]')).to_be_visible()
         page.go_back(wait_until='domcontentloaded')
@@ -898,6 +1054,59 @@ class Audit:
         page.locator('#filterLot').fill('definitely-no-fictional-vehicle-matches')
         expect(page.locator('#lotList')).to_contain_text('No matching vehicles')
         self.step('Use the Lot filter and verify its usable empty state')
+
+    def scheduling_customer(self, page):
+        self.login(page, 'frontdesk')
+        choose_destination(page, '/shop-ops.html', tab='schedule')
+        form = page.locator('#newAppointment')
+        expect(form).to_be_visible()
+        day = (datetime.now(timezone.utc) + timedelta(days=1)).date().isoformat()
+        title = 'Fictional appointment for a new calendar customer'
+        form.locator('[name=title]').fill(title)
+        form.locator('[name=startsAt]').fill(f'{day}T13:00')
+        form.locator('[name=endsAt]').fill(f'{day}T13:30')
+        form.get_by_role('link', name='Add a new scheduling customer', exact=True).click()
+        new_customer = page.locator('#newScheduleCustomer')
+        expect(new_customer).to_be_visible()
+        name = 'Fictional Calendar Customer'
+        new_customer.locator('[name=name]').fill(name)
+        new_customer.locator('[name=phone]').fill('602-555-0189')
+        customer_path = '/api/pos/customers'
+        received = []
+        self.observation.allow_failure(customer_path)
+
+        def lose_saved_reply(route):
+            response = route.fetch()
+            received.append((response.status, route.request.post_data_json, response.json()))
+            route.abort('failed')
+
+        page.route('**' + customer_path, lose_saved_reply)
+        try:
+            new_customer.get_by_role('button', name='Create and select customer', exact=True).click()
+            retry = new_customer.get_by_role('button', name='Retry original save', exact=True)
+            expect(retry).to_be_enabled()
+            assert len(received) == 1 and received[0][0] == 201, 'Initial Calendar customer save did not reach the server'
+        finally:
+            page.unroute('**' + customer_path, lose_saved_reply)
+        submitted = received[0][1]
+        assert submitted.get('requestKey'), 'Calendar customer save did not send a stable request key'
+        with response_for(page, customer_path, 'POST') as replay:
+            retry.click()
+        assert replay.value.status == 200, f'Calendar customer replay returned {replay.value.status}'
+        assert replay.value.request.post_data_json == submitted, 'Calendar retry changed the original customer submission'
+        customer = replay.value.json()['customer']
+        assert customer['id'] == received[0][2]['customer']['id'], 'Calendar retry created a second customer'
+        expect(form.locator('[name=customerId]')).to_have_value(str(customer['id']))
+        expect(new_customer.locator('[data-result]')).to_contain_text('Customer saved and selected')
+        expect(form.locator('[name=title]')).to_have_value(title)
+        expect(form.locator('[name=title]')).to_be_focused()
+        expect(form.locator('[name=startsAt]')).to_have_value(f'{day}T13:00')
+        expect(form.locator('[name=endsAt]')).to_have_value(f'{day}T13:30')
+        appointment = submit(page, form, '/api/shop/schedule', statuses=(201,))
+        expect(page.locator('#scheduleAgenda').get_by_text(title, exact=True)).to_be_visible()
+        context = self.suite.desk.call(f'/api/shop/schedule/{appointment["id"]}/intake-context')
+        assert context['customer']['id'] == customer['id'] and context['customer']['name'] == name
+        self.step('Recover a saved Calendar customer after a lost response and book the appointment without re-entering it')
 
     def scheduling(self, page):
         self.login(page, 'frontdesk')
@@ -934,6 +1143,70 @@ class Audit:
         expect(page.locator('#appointment [name=id]')).to_have_value(str(result['id']))
         expect(page.locator('#appointment [name=startsAt]')).to_have_value(f'{day}T11:00')
         self.step('Review the exact appointment from Calendar with the saved Phoenix start time')
+
+        appointment_id = result['id']
+        choose_destination(page, '/shop-ops.html', tab='schedule')
+        page.get_by_role('link', name='Prepare scheduled check-ins', exact=True).click()
+        date_picker = page.locator('#arrivalDate')
+        expect(date_picker).to_be_visible()
+        date_picker.locator('[name=date]').fill(day)
+        date_picker.get_by_role('button', name='Show appointments', exact=True).click()
+        arrival = page.locator(f'[data-appointment="{appointment_id}"]')
+        expect(arrival).to_contain_text(self.customer['name'])
+        expect(arrival).to_contain_text('Not prepared')
+        arrival.get_by_role('link', name='Prepare new repair intake', exact=True).click()
+        self.settled(page)
+        expect(page).to_have_url(self.suite.base + f'/intake.html?appointmentId={appointment_id}')
+        identity = page.get_by_role('region', name='Selected customer and vehicle', exact=True)
+        expect(identity).to_contain_text(self.customer['name'])
+        unit = self.vehicles[0]
+        page.locator(f'#unitChoices [data-unit="{unit["id"]}"]').click()
+        expect(identity).to_contain_text(unit['vin'])
+        details = page.locator('#jobDetails')
+        policy = details.locator('[name=diagnostic_mode]')
+        expect(policy).to_have_value('diagnostic')
+        expect(details).to_contain_text(re.compile(r'\$140(?:\.00)?'))
+        expect(details).to_contain_text(re.compile(r'waiv\w*.*authoriz', re.I))
+        expect(details.locator('input[name=estimate_total]:not([readonly]):not([disabled]):visible')).to_have_count(0)
+        details.locator('[name=complaint]').fill('Fictional scheduled service: customer requests a supplied seat latch.')
+        details.get_by_role('button', name='Review intake', exact=True).click()
+        review = page.locator('#intakeStep')
+        expect(heading(page, '4. Review & check in')).to_be_visible()
+        expect(review).to_contain_text(re.compile(r'\$140(?:\.00)?'))
+        expect(review).to_contain_text(re.compile(r'waiv\w*.*authoriz', re.I))
+        review.locator('[data-back=3]').click()
+        expect(policy).to_have_value('diagnostic')
+        policy.select_option('specific_work')
+        requested = 'Fit the fictional customer-supplied seat latch without inspecting other systems.'
+        details.locator('[name=requestedWork]').fill(requested)
+        details.get_by_role('button', name='Review intake', exact=True).click()
+        expect(review).to_contain_text(requested)
+        expect(review).to_contain_text(re.compile(r'no diagnostic (?:fee|charge)', re.I))
+        expect(identity).to_contain_text(unit['vin'])
+        self.capture('scheduled-intake-review')
+        self.step('Review the $140 waiver before choosing specific work for the same appointment unit')
+
+        linked = submit(page, page.locator('#completeIntake'), '/api/pos/work-orders',
+                        statuses=(201,), require_request_key=True)
+        expect(page.locator('#intakeComplete')).to_be_visible()
+        assert linked['appointmentId'] == appointment_id
+        work_id = linked['id']
+        context = self.suite.desk.call(f'/api/shop/schedule/{appointment_id}/intake-context')
+        assert context['linkedJob']['id'] == work_id
+        assert context['customer']['id'] == self.customer['id'] and context['vehicle']['id'] == unit['id']
+        assert context['physicalCheckIn'] is False
+        saved = self.suite.desk.call(f'/api/employee/signing/documents?workOrderId={work_id}')
+        saved_policy = saved['diagnosticPolicy']
+        assert (saved_policy['mode'], saved_policy['feeCents'], saved_policy['requestedWork'], saved['amountCents']) == (
+            'specific_work', 0, requested, 0,
+        )
+        self.step('Save the linked repair and verify the appointment, exact identity, zero estimate and no physical check-in')
+        page.go_back(wait_until='domcontentloaded')
+        expect(date_picker.locator('[name=date]')).to_have_value(day)
+        expect(arrival.get_by_role('link', name='Open saved repair', exact=True)).to_be_visible()
+        arrival.get_by_role('link', name='Open calendar', exact=True).click()
+        expect(form).to_be_visible()
+        self.step('Return to the same Arrivals date and then to Calendar from the saved appointment')
 
     def management(self, page):
         self.login(page)
@@ -976,15 +1249,57 @@ class Audit:
         expect(heading(page, 'Employees & Access')).to_be_visible()
         for key in ('frontdesk', 'technician'):
             account = next(account for account in self.suite.accounts if account['key'] == key)
-            identity = page.get_by_text(account['displayName'], exact=key != 'parts').first
-        expect(identity).to_be_visible()
+            expect(page.get_by_text(account['displayName'], exact=True).first).to_be_visible()
         self.step('Owner opens Employees & Access and sees the fictional staff levels')
-        with page.expect_event('dialog') as event:
-            page.once('dialog', lambda dialog: dialog.dismiss())
-            page.locator('#addEmployee').click()
-        assert 'employee' in event.value.message.lower(), 'Add Employee did not open an actionable employee dialog'
-        expect(heading(page, 'Employees & Access')).to_be_visible()
-        self.step('Activate and cancel the new employee workflow without publishing credentials')
+        add = page.locator('#addEmployee')
+        form = page.locator('#newStaffForm')
+        add.click()
+        expect(form).to_be_visible()
+        form.locator('[data-cancel-staff]').click()
+        expect(form).not_to_be_visible()
+        self.step('Open and cancel the inline employee form')
+
+        viewer = {
+            'key': 'viewer', 'username': 'navigation-viewer', 'displayName': 'Fictional Navigation Viewer',
+            'password': secrets.token_urlsafe(24), 'role': 'viewer',
+        }
+        self.suite.accounts.append(viewer)
+        add.click()
+        expect(form).to_be_visible()
+        secret = form.locator('[name=password]')
+        expect(secret).to_have_attribute('type', 'password')
+        expect(secret).to_have_attribute('minlength', '12')
+        form.locator('[name=displayName]').fill(viewer['displayName'])
+        form.locator('[name=username]').fill(viewer['username'])
+        form.locator('[name=role]').select_option('viewer')
+        secret.fill(viewer['password'])
+        created = submit(page, form, '/api/users', statuses=(201,))['user']
+        assert (created['username'], created['role']) == (viewer['username'], 'viewer')
+        expect(form).not_to_be_visible()
+        expect(page.get_by_text(viewer['displayName'], exact=True).first).to_be_visible()
+        self.capture('employee-levels')
+        self.step('Create a fictional viewer through the masked form and verify the roster shows the account')
+
+        browser = page.context.browser
+        context = browser.new_context(viewport=WIDTHS['desktop'], service_workers='block')
+        try:
+            viewer_page = context.new_page()
+            viewer_page.set_default_timeout(6500)
+            self.observation.add(viewer_page)
+            self.login(viewer_page, 'viewer')
+            expect(viewer_page).to_have_url(self.suite.base + '/index.html?view=workorders')
+            expect(viewer_page.locator('#list a.job-link').first).to_be_visible()
+            routes = self.primary(viewer_page, ['Shop desktop', 'Today', 'Work order directory'])
+            assert routes == ['/desktop.html', '/?view=dashboard', '/index.html?view=workorders'], routes
+            self.capture('viewer-work-orders', page=viewer_page)
+            self.step('Sign in as the new viewer from the employee entry and check the read-only work-order menu', viewer_page)
+            viewer_page.locator(f'#list a.job-link[href*="workOrderId={self.job}"]').click()
+            expect(viewer_page.locator('#jobWorkspace')).to_be_visible()
+            expect(viewer_page.locator('#edit [name=stage]')).to_be_disabled()
+            expect(viewer_page.get_by_role('button', name='Save Workflow', exact=True)).to_have_count(0)
+            self.step('Open an existing repair as the new viewer and verify its workflow cannot be edited', viewer_page)
+        finally:
+            context.close()
 
     def restricted_level(self, page, key):
         self.login(page, key)
@@ -1032,12 +1347,18 @@ class Audit:
         choose_destination(page, '/accounting.html')
         day = page.locator('#selectDay')
         expect(day).to_be_visible()
+        close_summary = open_summary(page, 'Verify and retain a close')
         expect(page.locator('#closeForm')).to_be_visible()
+        close_summary.click()
+        expect(page.locator('#closeForm')).not_to_be_visible()
+        open_summary(page, 'Verify and retain a close')
+        expect(page.locator('#closeForm [name=cashCounted]')).to_be_visible()
         date = day.locator('[name=date]').input_value()
         day.locator('[name=date]').fill('2020-01-01')
         expect(page.locator('#closeForm')).to_have_count(0)
         day.locator('[name=date]').fill(date)
         submit(page, day, '/api/accounting/daily-close', method='GET')
+        open_summary(page, 'Verify and retain a close')
         expect(page.locator('#closeForm')).to_be_visible()
         with page.expect_download() as daily_csv:
             page.locator('#exportCsv').click()
@@ -1058,6 +1379,10 @@ class Audit:
     def blocked_pickup(self, page):
         self.login(page, 'frontdesk')
         ready = self.seed_guide['jobs']['readyUnpaid']
+        job_path = f'/api/employee/jobs/{ready["id"]}'
+        before = self.suite.desk.call(job_path)['job']
+        assert before['paymentStatus'] == 'unpaid' and before['custodyStatus'] == 'in_lot'
+        assert not before['approval']['repairAuthorized']
         choose_destination(page, '/employee.html', view='jobs')
         page.locator(f'[data-job="{ready["id"]}"]').click()
         expect(page.get_by_text('Payment: unpaid', exact=False).first).to_be_visible()
@@ -1068,12 +1393,13 @@ class Audit:
         form.locator('[name=authority]').fill('Fictional owner of the submitted machine')
         path = f'/api/shop/vehicles/{ready["vehicleId"]}/check-out'
         self.observation.allow(path, 409)
-        submit(page, form, path, statuses=(409,))
-        expect(page.locator('#employee-status')).to_contain_text(
-            re.compile(r'pickup|balance|payment|QC', re.I)
-        )
+        error = submit(page, form, path, statuses=(409,))['error']
+        assert error == 'Waiting for current signed repair scope and estimate authorization', error
+        expect(page.locator('#employee-status')).to_contain_text(error)
+        after = self.suite.desk.call(job_path)['job']
+        assert after['paymentStatus'] == 'unpaid' and after['custodyStatus'] == 'in_lot'
         self.capture('blocked-pickup')
-        self.step('Attempt physical release from the real workflow and verify the expected server block')
+        self.step('Unsigned pickup is refused before balance validation; unpaid status and custody are retained')
 
     def load_recovery(self, page):
         self.login(page)
@@ -1126,13 +1452,15 @@ def main():
                     ('frontdesk-intake-queues-and-arrival', audit.frontdesk, 'desktop'),
                     ('technician-jobs-and-qc', audit.technician, 'phone-width'),
                     ('classic-customers-units-and-work-orders', audit.classic_workspace, 'desktop'),
+                    ('classic-add-customer-and-unit', audit.classic_records, 'desktop'),
                     ('counter-inventory-and-lot', audit.operations, 'desktop'),
+                    ('new-calendar-customer-and-booking', audit.scheduling_customer, 'desktop'),
                     ('local-calendar-and-arrivals', audit.scheduling, 'desktop'),
                     ('management-receiving-and-history', audit.management, 'desktop'),
                     ('owner-phone-jobs-and-carts', audit.owner_phone, 'phone-width'),
                     ('employee-administration', audit.employee_levels, 'desktop'),
                     ('billing-payments-accounting-and-reports', audit.finances, 'desktop'),
-                    ('unpaid-pickup-block', audit.blocked_pickup, 'desktop'),
+                    ('pickup-refusal-preserves-custody', audit.blocked_pickup, 'desktop'),
                     ('invalid-and-role-restricted-deep-links', audit.denied_and_fallback, 'desktop'),
                     ('private-signing-and-receipt', audit.private_signing, 'phone-width'),
                     ('startup-retry', audit.load_recovery, 'desktop'),

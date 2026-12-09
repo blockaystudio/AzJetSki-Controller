@@ -102,6 +102,8 @@ nav.shop-nav {
   transform: translateY(0.15em) rotate(225deg);
 }
 
+.shop-nav__more:not([open]) > .shop-nav__panel { display: none; }
+
 .shop-nav :is(a, summary):is([aria-current="page"], [aria-current="location"]) {
   border-color: var(--nav-accent);
   background: #1c3e32;
@@ -118,11 +120,12 @@ nav.shop-nav {
   gap: 1rem;
   box-sizing: border-box;
   width: min(40rem, calc(100vw - 2rem));
-  max-height: 68vh;
-  max-height: 68dvh;
+  max-height: min(82vh, calc(100vh - 8rem));
+  max-height: min(82dvh, calc(100dvh - 8rem));
   padding: 1rem;
   overflow: auto;
   overscroll-behavior: contain;
+  scrollbar-color: #7892aa var(--nav-surface);
   border: 1px solid var(--nav-line);
   border-radius: 0.7rem;
   background: var(--nav-surface);
@@ -422,7 +425,7 @@ nav.shop-nav {
   .shop-nav__primary { display: contents; }
   .shop-nav__back, .shop-nav__item, .shop-nav__more > summary { padding-inline: 0.6rem; }
   .shop-nav__more[open] { flex: 1 0 100%; }
-  .shop-nav__more[open] > summary { width: fit-content; margin-inline-start: auto; }
+  .shop-nav__more[open] > summary { display: flex; width: fit-content; margin-inline-start: auto; }
   .shop-nav__panel {
     position: static;
     width: 100%;
@@ -430,6 +433,13 @@ nav.shop-nav {
     margin-top: 0.5rem;
     overflow: visible;
     box-shadow: none;
+  }
+  /* Keep the disclosure under the pointer while its links expand on the next row. */
+  @supports selector(details::details-content) {
+    .shop-nav__more,
+    .shop-nav__more::details-content { display: contents; }
+    .shop-nav__more > summary { flex: none; margin-inline-start: auto; }
+    .shop-nav__panel { flex: 1 0 100%; }
   }
 }
 

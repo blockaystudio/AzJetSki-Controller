@@ -1,4 +1,5 @@
 import {serviceTestOptions} from './service-test-options.js';
+import {createRequestAttempts} from './invoice-ui.js';
 import {vehicleCategoryField} from './vehicle-fields.js';
 import {mountJobWorkspace,mountRepairPickup,jobUrl,normalizeJobTab,createUnsavedGuard} from './job-workspace.js';
 import {mountAccountWorkspace} from './account-workspace.js';
@@ -211,7 +212,54 @@ async function procurement(epoch=navigationEpoch){const d=await api('/api/procur
   document.querySelectorAll('[data-orderstatus]').forEach(b=>b.onclick=async()=>{const status=prompt('Status: ordered, backordered, partially_shipped, shipped, received, cancelled',b.dataset.current||'ordered');if(!status)return;const orderReference=prompt('Supplier order / confirmation number (optional)','')||'';const trackingNumber=prompt('Tracking number (optional)','')||'';const eta=prompt('ETA / status note (optional)','')||'';const reason=status==='cancelled'?(prompt('Supplier cancellation reason','')||''):'';await api(`/api/procurement/carts/${b.dataset.orderstatus}`,{method:'PATCH',body:JSON.stringify({status,order_reference:orderReference,tracking_number:trackingNumber,eta_text:eta,reason})});await procurement(epoch)});
   document.querySelectorAll('[data-receive]').forEach(b=>b.onclick=async()=>{if(!confirm('Mark all lines in this order received?'))return;await api(`/api/procurement/carts/${b.dataset.receive}`,{method:'PATCH',body:JSON.stringify({status:'received'})});await procurement(epoch)});
 }
-async function employees(epoch=navigationEpoch){const d=await api('/api/users');if(epoch!==navigationEpoch)return;current='employees';navActive();el('#view').innerHTML=`<div class="page-title"><div><h1>Employees & Access</h1><p class="muted">Each employee gets their own audit trail. ${me.employeeApp?'Employees sign in with their own password.':'Shop PIN or password access follows the configured sign-in policy.'}</p></div><button class="btn primary" id="addEmployee">Add Employee</button></div><div class="card"><div class="line-table"><table><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Last login</th></tr></thead><tbody>${d.users.map(u=>`<tr><td><strong>${esc(u.displayName)}</strong></td><td>${esc(u.username)}</td><td>${esc(u.role)}</td><td>${u.active?'Active':'Disabled'}</td><td>${esc(u.lastLoginAt||'Never')}</td></tr>`).join('')}</tbody></table></div></div><div class="card section"><h2>Role design</h2><div class="role-grid"><div><strong>Technician</strong><p>Assigned jobs, workflow changes, notes, photos, customer updates.</p></div><div><strong>Service Writer</strong><p>Everything customer-facing, approvals, ready/pickup, parts prep.</p></div><div><strong>Parts</strong><p>Supplier sourcing, carts, ordering status, receiving.</p></div><div><strong>Manager / Owner</strong><p>Full dashboard, employee access and purchasing controls.</p></div></div></div>`;el('#addEmployee').onclick=async()=>{const displayName=prompt('Employee name');if(!displayName)return;const username=prompt('Username',displayName.toLowerCase().replace(/[^a-z0-9]+/g,'.'));if(!username)return;const role=prompt('Role: technician, service_writer, parts, manager, viewer','technician');if(!role)return;const password=prompt('Temporary password (8+ characters)');if(!password)return;const pin=me.employeeApp?'':prompt('Optional 4-8 digit shop PIN','');try{await api('/api/users',{method:'POST',body:JSON.stringify({displayName,username,role,password,pin})});await employees(epoch)}catch(e){alert(e.message)}}}
+async function employees(epoch=navigationEpoch){const d=await api('/api/users');if(epoch!==navigationEpoch)return;current='employees';navActive();el('#view').innerHTML=`<div class="page-title"><div><h1>Employees & Access</h1><p class="muted">Each employee gets their own audit trail. ${me.employeeApp?'Employees sign in with their own password.':'Shop PIN or password access follows the configured sign-in policy.'}</p></div><button class="btn primary" id="addEmployee">Add Employee</button></div><div class="card"><div class="line-table"><table><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Last login</th></tr></thead><tbody>${d.users.map(u=>`<tr><td><strong>${esc(u.displayName)}</strong></td><td>${esc(u.username)}</td><td>${esc(u.role)}</td><td>${u.active?'Active':'Disabled'}</td><td>${esc(u.lastLoginAt||'Never')}</td></tr>`).join('')}</tbody></table></div></div><div class="card section"><h2>Role design</h2><div class="role-grid"><div><strong>Technician</strong><p>Assigned jobs, workflow changes, notes, photos, customer updates.</p></div><div><strong>Service Writer</strong><p>Everything customer-facing, approvals, ready/pickup, parts prep.</p></div><div><strong>Parts</strong><p>Supplier sourcing, carts, ordering status, receiving.</p></div><div><strong>Manager / Owner</strong><p>Full dashboard, employee access and purchasing controls.</p></div></div></div>`;
+  el('#addEmployee').onclick=()=>openEmployeeForm(epoch);
+}
+function openEmployeeForm(epoch){
+  const add=el('#addEmployee');
+  if(!add||el('#newStaffForm'))return;
+  const min=me.employeeApp?12:8;
+  const roles=[['technician','Technician'],['service_writer','Service writer'],['advisor','Service advisor'],['parts','Parts'],['manager','Manager'],['viewer','Read-only viewer']];
+  if(me.user.role==='owner')roles.push(['owner','Owner']);
+  add.closest('.page-title').insertAdjacentHTML('afterend',`<form id="newStaffForm" class="card section" aria-labelledby="newStaffTitle">
+    <h2 id="newStaffTitle">New employee</h2>
+    <div class="form-grid">
+      <label class="field">Employee name<input name="displayName" required autocomplete="off"></label>
+      <label class="field">Sign-in username<input name="username" required autocapitalize="none" spellcheck="false" autocomplete="off"></label>
+      <label class="field">Shop role<select name="role">${roles.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select></label>
+      <label class="field">Password (at least ${min} characters)<input name="password" type="password" minlength="${min}" required autocomplete="new-password"></label>
+      ${me.employeeApp?'':'<label class="field">Shop PIN (optional, 4–8 digits)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" autocomplete="new-password"></label>'}
+    </div>
+    <p data-staff-status role="status"></p>
+    <div class="actions"><button type="submit" class="btn primary">Create employee</button><button type="button" class="btn" data-cancel-staff>Cancel</button></div>
+  </form>`);
+  const form=el('#newStaffForm'),cancel=form.querySelector('[data-cancel-staff]');
+  if(!recordGuard)protectRecord();
+  add.hidden=true;
+  form.elements.displayName.focus();
+  cancel.onclick=()=>{savedForm(form);form.reset();form.remove();add.hidden=false;add.focus();};
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(form.dataset.saving)return;
+    const values=Object.fromEntries(new FormData(form)),result=form.querySelector('[data-staff-status]');
+    form.dataset.saving='true';
+    form.querySelector('button[type=submit]').disabled=true;
+    cancel.disabled=true;
+    result.textContent='Saving employee…';
+    try{
+      await api('/api/users',{method:'POST',body:JSON.stringify(values)});
+      if(epoch!==navigationEpoch||!form.isConnected)return;
+      savedForm(form);form.reset();
+      await employees(epoch);
+      if(epoch===navigationEpoch){showOperation('Employee created.');el('#addEmployee')?.focus();}
+    }catch(error){
+      if(form.isConnected){result.setAttribute('role','alert');result.textContent=error.message;}
+    }finally{
+      if(form.isConnected){delete form.dataset.saving;form.querySelector('button[type=submit]').disabled=false;cancel.disabled=false;}
+    }
+  };
+}
+
 function showOperation(message,url){const notice=document.createElement('div');notice.className='operation-notice';notice.setAttribute('role','status');notice.textContent=message;if(url){const link=document.createElement('a');link.href=url;link.textContent=' Open customer status link';notice.append(link)}el('#view')?.prepend(notice)}
 async function boot(){
   const r=await api('/api/me');me=r;
@@ -228,30 +276,102 @@ boot().catch(()=>{
 });
 
 // Owner Tracker POS desktop screens
-function field(label,name,val='',type='text') { const numeric=type==='number'?(name==='year'?'step="1" inputmode="numeric"':/qty|quantity/.test(name)?'step="0.001" inputmode="decimal"':'step="0.01" inputmode="decimal"'):'';return `<label class="field"><span>${esc(label)}</span><input name="${esc(name)}" type="${type}" ${numeric} value="${esc(val)}"></label>`; }
+function field(label,name,val='',type='text',attrs='') { const numeric=type==='number'?(name==='year'?'step="1" inputmode="numeric"':/qty|quantity/.test(name)?'step="0.001" inputmode="decimal"':'step="0.01" inputmode="decimal"'):'';return `<label class="field"><span>${esc(label)}</span><input name="${esc(name)}" type="${type}" ${numeric} ${attrs} value="${esc(val)}"></label>`; }
 function submitForm(endpoint,method,then){return async e=>{e.preventDefault();try{const body=Object.fromEntries(new FormData(e.target));const epoch=navigationEpoch,result=await api(endpoint,{method,body:JSON.stringify(body)},{form:e.target});if(epoch!==navigationEpoch)return;savedForm(e.target);await then(result)}catch(err){alert(err.message)}};}
 function addressForm(c={}){
  const inp=(label,key,value='',required=false)=>`<label class="field"><span>${label}</span><input name="${key}" value="${esc(value)}" ${required?'required':''} autocomplete="${key==='address_line1'?'address-line1':key==='address_line2'?'address-line2':key==='city'?'address-level2':key==='state'?'address-level1':key==='postal_code'?'postal-code':'off'}"></label>`;
- const same=Number(c.billing_same_as_service??1)!==0;
- return `<fieldset class="address-fieldset"><legend>Customer / mailing address</legend><div class="form-grid">${inp('Street address','address_line1',c.address_line1||c.address||'',true)}${inp('Apartment / Suite','address_line2',c.address_line2||'')}${inp('City','city',c.city||'',true)}${inp('State','state',c.state||'AZ',true)}${inp('ZIP / Postal code','postal_code',c.postal_code||'',true)}</div></fieldset><label class="check-row"><input type="checkbox" name="billing_same_as_service" value="true" ${same?'checked':''}> Billing address same as customer address</label><fieldset class="address-fieldset billing-address" ${same?'hidden':''}><legend>Separate billing address</legend><div class="form-grid">${inp('Billing street','billing_address_line1',c.billing_address_line1||'')}${inp('Apartment / Suite','billing_address_line2',c.billing_address_line2||'')}${inp('Billing city','billing_city',c.billing_city||'')}${inp('Billing state','billing_state',c.billing_state||'AZ')}${inp('Billing ZIP','billing_postal_code',c.billing_postal_code||'')}</div></fieldset>`;
+ const same=Number(c.billing_same_as_service??1)!==0,required=!me?.employeeApp;
+ return `<fieldset class="address-fieldset"><legend>Customer / mailing address${required?'':' (optional)'}</legend><div class="form-grid">${inp('Street address','address_line1',c.address_line1||c.address||'',required)}${inp('Apartment / Suite','address_line2',c.address_line2||'')}${inp('City','city',c.city||'',required)}${inp('State','state',c.state||(required?'AZ':''),required)}${inp('ZIP / Postal code','postal_code',c.postal_code||'',required)}</div></fieldset><label class="check-row"><input type="checkbox" name="billing_same_as_service" value="true" ${same?'checked':''}> Billing address same as customer address</label><fieldset class="address-fieldset billing-address" ${same?'hidden':''}><legend>Separate billing address</legend><div class="form-grid">${inp('Billing street','billing_address_line1',c.billing_address_line1||'')}${inp('Apartment / Suite','billing_address_line2',c.billing_address_line2||'')}${inp('Billing city','billing_city',c.billing_city||'')}${inp('Billing state','billing_state',c.billing_state||(required?'AZ':''))}${inp('Billing ZIP','billing_postal_code',c.billing_postal_code||'')}</div></fieldset>`;
 }
 function setupAddressForm(form){
  const toggle=form.elements.billing_same_as_service,area=form.querySelector('.billing-address');
  const sync=()=>{area.hidden=toggle.checked;for(const x of area.querySelectorAll('input'))x.required=!toggle.checked&&['billing_address_line1','billing_city','billing_state','billing_postal_code'].includes(x.name)};toggle.addEventListener('change',sync);sync();
 }
-function submitCustomerForm(form,endpoint,method,then){
-  const epoch=navigationEpoch;
+function bindDirectorySave(form,endpoint,method,kind,after){
+  const epoch=navigationEpoch,employee=me.employeeApp===true,keyed=employee&&method==='POST';
+  const attempts=createRequestAttempts(),submit=form.querySelector('button:not([type=button])');
+  const inputs=[...form.querySelectorAll('input,select,textarea')].map(input=>({input,disabled:input.disabled}));
+  const feedback=document.createElement('div');feedback.dataset.recordFeedback='';feedback.setAttribute('role','status');form.append(feedback);
+  const label=submit.textContent;
+  let busy=false,confirmedSeparate=false,pending=null;
+  const current=()=>epoch===navigationEpoch&&form.isConnected;
+  const notice=(text,error=false)=>{
+    feedback.setAttribute('role',error?'alert':'status');
+    feedback.textContent=text;
+  };
+  function readFields(){
+    const body=Object.fromEntries(new FormData(form));
+    if(kind==='customer'){
+      body.billing_same_as_service=form.elements.billing_same_as_service.checked;
+      if(confirmedSeparate)body.allowDuplicate=true;
+    }else if(employee){
+      body.hours_unknown=Number(body.hours.trim()==='');
+      body.mileage_unknown=Number(body.mileage.trim()==='');
+      body.identity_unknown=Number(body.vin.trim()==='');
+    }
+    if(keyed)body.requestKey=attempts.payload('create',endpoint,body).idempotencyKey;
+    return body;
+  }
+  async function showMatches(body){
+    const query=new URLSearchParams({phone:body.phone,email:body.email||''});
+    const {candidates}=await api('/api/employee/customer-matches?'+query);
+    if(!current())return;
+    notice('This phone or email matches an existing customer. Review the profiles before creating a separate record.',true);
+    const links=document.createElement('div');links.className='actions';
+    for(const candidate of candidates){
+      const link=document.createElement('a');link.className='btn';link.href=customerUrl(candidate.id);
+      link.dataset.matchCustomer=candidate.id;link.textContent=[candidate.name,candidate.phone,candidate.email].filter(Boolean).join(' · ');
+      links.append(link);
+    }
+    const separate=document.createElement('button');separate.type='button';separate.className='btn';separate.dataset.separateCustomer='';
+    separate.textContent='Create a separate customer';
+    separate.onclick=()=>{confirmedSeparate=true;form.requestSubmit();};links.append(separate);feedback.append(links);
+  }
+  form.addEventListener('input',()=>{
+    confirmedSeparate=false;
+    if(feedback.querySelector('[data-separate-customer]'))notice('Details changed. Save to check this contact again.');
+  });
   form.onsubmit=async event=>{
     event.preventDefault();
-    const body=Object.fromEntries(new FormData(form));
-    body.billing_same_as_service=form.elements.billing_same_as_service.checked;
+    if(busy||!current())return;
+    const body=pending||readFields();
+    busy=true;submit.disabled=true;inputs.forEach(({input})=>input.disabled=true);
+    notice('Saving…');
+    let saved=false;
     try{
       const result=await api(endpoint,{method,body:JSON.stringify(body)},{form});
-      if(epoch!==navigationEpoch)return;
-      savedForm(form);await then(result);
-    }catch(error){if(epoch===navigationEpoch)alert(error.message);}
+      if(!current())return;
+      if(!Number.isSafeInteger(result[kind]?.id)||result[kind].id<1||
+        (kind==='vehicle'&&Number(result.vehicle.customer_id)!==Number(body.customer_id)))throw Error('Missing saved record confirmation');
+      saved=true;pending=null;savedForm(form);
+      await after(result);
+    }catch(error){
+      if(!current())return;
+      if(saved){notice('The record was saved. Reopen it from the directory to continue.',true);return;}
+      const uncertain=!error.status||error.status===408||error.status>=500;
+      pending=keyed&&uncertain?body:null;
+      if(pending){
+        form.dispatchEvent(new CustomEvent('workspace:restored',{bubbles:true}));
+        notice('The save was not confirmed. Keep this page open and retry the original save to recover the record.',true);
+      }
+      else if(employee&&kind==='customer'&&method==='POST'&&error.status===409&&/possible duplicate customer/i.test(error.message)){
+        try{await showMatches(body);}catch{if(current())notice('A possible duplicate was found. Use the directory search above to review the phone or email, then retry.',true);}
+      }else if(kind==='vehicle'&&error.status===409&&/duplicate identifier/i.test(error.message)){
+        notice('A vehicle may already use this VIN. Check the vehicle directory and confirm the VIN before saving again.',true);
+      }else{
+        notice(uncertain?'The save was not confirmed. Check the directory before trying again.':error.message,true);
+      }
+    }finally{
+      busy=false;confirmedSeparate=false;
+      if(current()){
+        submit.disabled=saved;submit.textContent=pending?'Retry original save':label;
+        inputs.forEach(({input,disabled})=>input.disabled=disabled||Boolean(pending)||saved);
+      }
+    }
   };
-  setupAddressForm(form);
+}
+function submitCustomerForm(form,endpoint,method,then){
+  setupAddressForm(form);bindDirectorySave(form,endpoint,method,'customer',then);
 }
 const customerUrl=id=>'/?view=customers&customerId='+Number(id);
 function vehicleUrl(id,fromCustomer){
@@ -261,7 +381,8 @@ function vehicleUrl(id,fromCustomer){
   return '/?'+params;
 }
 function customerFormFields(c={}){
-  return field('Name','name',c.name)+field('Phone','phone',c.phone)+field('Email','email',c.email)+addressForm(c)+
+  const required=me?.employeeApp?'required':'';
+  return field('Name','name',c.name,'text',required)+field('Phone','phone',c.phone,required?'tel':'text',required)+field('Email','email',c.email,required?'email':'text')+addressForm(c)+
     `<label class="field">Notes<textarea name="notes">${esc(c.notes)}</textarea></label>`;
 }
 async function posCustomers(epoch=navigationEpoch){
@@ -323,11 +444,11 @@ function vehicleEditor(id,customerId,options={}){
     const parentUrl=fromCustomer?customerUrl(customerId):'/?view=vehicles';
     const choose=`<label class="field">Customer<select name="customer_id" required><option value="">Select customer</option>${cs.map(c=>`<option value="${c.id}" ${Number(c.id)===selected?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`;
     el('#view').innerHTML=`<button class="btn" id="unitBack">← Back to ${esc(returnLabel(fromCustomer?'customer profile':'vehicles'))}</button>
-      <section class="card section"><h1>${id?'Edit':'Add'} Vehicle / Unit</h1><form id="unitEdit"><div class="form-grid">${choose}${vehicleCategoryField(v.category)}${field('Year','year',v.year)}${field('Make','make',v.make)}${field('Model','model',v.model)}${field('VIN','vin',v.vin||v.hin)}${field('Hours','hours',v.hours??'','number')}${field('Mileage','mileage',v.mileage??'','number')}${field('Color','color',v.color)}</div>
+      <section class="card section"><h1>${id?'Edit':'Add'} Vehicle / Unit</h1><form id="unitEdit"><div class="form-grid">${choose}${vehicleCategoryField(v.category)}${field('Year','year',v.year)}${field('Make','make',v.make)}${field('Model','model',v.model)}${field('VIN','vin',v.vin||v.hin)}${field('Hours','hours',v.hours_unknown?'':v.hours??'','number','min="0"')}${field('Mileage','mileage',v.mileage_unknown?'':v.mileage??'','number','min="0"')}${field('Color','color',v.color)}</div>
       <label class="field">Notes<textarea name="notes">${esc(v.notes)}</textarea></label><button class="btn primary">Save Unit</button></form></section>`;
     if(id)captureEditRevision(el('#unitEdit'),'vehicles',v);
     el('#unitBack').onclick=()=>returnToList(parentUrl);
-    el('#unitEdit').onsubmit=submitForm(id?'/api/pos/vehicles/'+id:'/api/pos/vehicles',id?'PATCH':'POST',r=>{
+    bindDirectorySave(el('#unitEdit'),id?'/api/pos/vehicles/'+id:'/api/pos/vehicles',id?'PATCH':'POST','vehicle',r=>{
       if(fromCustomer&&Number(r.vehicle.customer_id)===selected&&history.state?.otParent?.label==='customer profile')return returnToList(parentUrl);
       return customerDetail(r.vehicle.customer_id,{replace:true});
     });

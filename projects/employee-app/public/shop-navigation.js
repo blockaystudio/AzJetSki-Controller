@@ -5,7 +5,7 @@ const desk = ['owner', 'manager', 'service_writer', 'advisor'];
 const managers = ['owner', 'manager'];
 const staff = [...desk, 'technician'];
 const operations = [...desk, 'parts'];
-const everyone = [...operations, 'technician'];
+const everyone = [...operations, 'technician', 'viewer'];
 const destinations = [
   ['desktop', 'Shop desktop', '/desktop.html', everyone],
   ['sales', 'Sales / POS', '/shop-ops.html?tab=retail', desk],
@@ -14,7 +14,7 @@ const destinations = [
   ['jobs', 'Jobs', '/employee.html?view=jobs', staff],
   ['queues', 'Desk queues', '/employee.html?view=queues', desk, 'Service desk'],
   ['arrivals', 'Scheduled arrivals', '/calendar-arrivals.html', desk, 'Service desk'],
-  ['workorders', 'Work order directory', '/index.html?view=workorders', desk, 'Service desk'],
+  ['workorders', 'Work order directory', '/index.html?view=workorders', [...desk,'viewer'], 'Service desk'],
   ['customers', 'Customers', '/?view=customers', desk, 'Service desk'],
   ['vehicles', 'Vehicles', '/?view=vehicles', desk, 'Service desk'],
   ['drafts', 'Device drafts', '/employee.html?view=drafts', staff, 'Service desk'],
@@ -27,7 +27,7 @@ const destinations = [
   ['inventory', 'Inventory', '/shop-ops.html?tab=stock', operations, 'Shop operations'],
   ['procurement', 'Supplier carts', '/?view=procurement', operations, 'Shop operations'],
   ['management', 'Shop management', '/shop-management.html', operations, 'Shop operations'],
-  ['dashboard', 'Today', '/?view=dashboard', desk, 'Shop operations'],
+  ['dashboard', 'Today', '/?view=dashboard', [...desk,'viewer'], 'Shop operations'],
   ['reports', 'Shop reports', '/shop-reports.html', managers, 'Administration'],
   ['employees', 'Employees', '/?view=employees', managers, 'Administration'],
   ['hardware', 'Printer & tax', '/?view=hardware', desk, 'Administration'],
@@ -56,16 +56,66 @@ function areaFor(url, role) {
   return destinations.find(item => item.href.split('?')[0] === path)?.id;
 }
 
-function previousShopEntry(role) {
-  const api = window.navigation;
-  if (!api?.currentEntry) return null;
-  const prior = api.entries()[api.currentEntry.index - 1];
-  if (!prior?.url) return null;
-  const previous = new URL(prior.url);
-  if (previous.origin !== location.origin || previous.href === location.href) return null;
-  // Skip capability, invoice and public pages, as well as areas outside the current role.
-  return destinations.some(link => link.id === areaFor(previous, role) && link.roles.includes(role)) ? previous : null;
+// The shop sends no-referrer on authenticated pages. Windows browsers can
+// consequently withhold the previous document's URL even on the same origin.
+// Mark entries with menu IDs only. Browser history retains the real destination.
+const pendingKey = 'az.shop.navigation.pending.v1';
+let leaving = null, arrivedFrom = '', readArrival = false;
+function permittedArea(role, id) {
+  return destinations.find(item => item.id === id && item.roles.includes(role));
 }
+function markEntry(currentArea) {
+  const nav = window.navigation;
+  if (!readArrival) {
+    readArrival = true;
+    try {
+      const pending = JSON.parse(sessionStorage.getItem(pendingKey) || 'null');
+      sessionStorage.removeItem(pendingKey);
+      if (pending?.role === role && pending.to === currentArea && permittedArea(role, pending.from))
+        arrivedFrom = pending.from;
+    } catch {}
+  }
+  if (nav?.currentEntry) {
+    const state = nav.currentEntry.getState() || {};
+    if (state.shopArea === currentArea && (!arrivedFrom || state.shopFrom === arrivedFrom)) return;
+    try { nav.updateCurrentEntry({state:{...state, shopArea:currentArea, ...(arrivedFrom ? {shopFrom:arrivedFrom} : {})}}); } catch {}
+  } else if (arrivedFrom && history.state?.shopFrom !== arrivedFrom) {
+    history.replaceState({...history.state, shopFrom:arrivedFrom}, '');
+  }
+}
+function previousShopEntry(role) {
+  const api = window.navigation, current = api?.currentEntry;
+  const prior = current && api.entries()[current.index - 1];
+  if (prior?.url) {
+    const previous = new URL(prior.url);
+    if (previous.origin !== location.origin || previous.href === location.href) return null;
+    return permittedArea(role, areaFor(previous, role)) ? previous : null;
+  }
+  if (history.length < 2) return null;
+  const area = prior?.getState()?.shopArea || current?.getState()?.shopFrom || history.state?.shopFrom || arrivedFrom;
+  const previous = permittedArea(role, area);
+  return previous ? new URL(previous.href, location.origin) : null;
+}
+function leavingFor(destination, replace = false) {
+  leaving = null;
+  if (!role || destination.origin !== location.origin) return;
+  const to = areaFor(destination, role);
+  const from = replace
+    ? window.navigation?.currentEntry?.getState()?.shopFrom || history.state?.shopFrom || arrivedFrom
+    : areaFor(new URL(location.href), role);
+  if (permittedArea(role, from) && permittedArea(role, to)) leaving = {role, from, to};
+}
+window.navigation?.addEventListener('navigate', event => {
+  leaving = null;
+  if (!event.destination.sameDocument && ['push','replace'].includes(event.navigationType))
+    leavingFor(new URL(event.destination.url), event.navigationType === 'replace');
+});
+window.addEventListener('pagehide', () => {
+  try {
+    if (leaving) sessionStorage.setItem(pendingKey, JSON.stringify(leaving));
+    else sessionStorage.removeItem(pendingKey);
+  } catch {}
+});
 
 function fallbackLink(role) {
   const here = new URL(location.href);
@@ -82,10 +132,11 @@ function fallbackLink(role) {
     if (parent) return {href:parent.href, label:'Back to check-in'};
   }
   if (['/vehicle-checkin.html', '/completion-evidence.html'].includes(here.pathname) && /^[1-9]\d*$/.test(job))
-    return {href:'/employee.html?job='+job, label:'Back to job'};
+    return {href:'/employee.html?job='+job+(here.pathname === '/completion-evidence.html' ? '#job-qc' : ''), label:'Back to job'};
   if (['/vehicle-checkin.html','/arrival-evidence.html','/completion-evidence.html'].includes(here.pathname)) return target('jobs','Back to jobs');
   if (here.pathname === '/employee.html' && job) return target('jobs','Back to jobs');
   if (here.pathname === '/calendar-setup.html' || here.pathname === '/calendar-arrivals.html') return target('calendar','Back to calendar');
+  if (here.pathname === '/desktop.html' && role === 'viewer') return target('workorders','Open work orders');
   if (here.pathname === '/desktop.html') return role === 'parts' ? target('inventory') : target('jobs',role === 'technician' ? 'My Jobs' : 'Open jobs');
   return target('desktop','Back to shop desktop');
 }
@@ -103,6 +154,7 @@ function makeLink(item, className) {
 function updateLocation() {
   if (!role || !host?.isConnected) return;
   const current = areaFor(new URL(location.href), role);
+  if (permittedArea(role, current)) markEntry(current);
   for (const a of host.querySelectorAll('[data-shop-area]')) {
     if (a.dataset.shopArea === current) a.setAttribute('aria-current','page');
     else a.removeAttribute('aria-current');
@@ -148,6 +200,7 @@ function setShopRole() {
   const inner = host.querySelector('.shop-nav__inner');
   const primary = host.querySelector('.shop-nav__primary');
   const ids = role === 'technician' ? ['desktop','jobs','drafts'] :
+    role === 'viewer' ? ['desktop','dashboard','workorders'] :
     role === 'parts' ? ['desktop','inventory','lot'] : ['desktop','sales','calendar','intake','jobs'];
   const allowed = destinations.filter(item => item.roles.includes(role));
   for (const id of ids) primary.append(makeLink(allowed.find(item => item.id === id), 'shop-nav__item'));
@@ -176,6 +229,9 @@ document.addEventListener('employee-shop-role', setShopRole);
 document.addEventListener('employee-device-locked', () => { host?.remove(); host = null; role = ''; });
 document.addEventListener('click', event => {
   if (!host?.isConnected || event.defaultPrevented) return;
+  const anchor = event.target.closest('a[href]');
+  if (!window.navigation && anchor && !anchor.target && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
+    leavingFor(new URL(anchor.href, location.href));
   const back = event.target.closest('.shop-nav__back');
   if (back && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) {
     // Re-evaluate at click time; the parent of a deep-linked media page loads asynchronously.
