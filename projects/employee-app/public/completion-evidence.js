@@ -51,6 +51,7 @@ async function start(){
   <a class="btn" data-shop-parent href="/employee.html?job=${jobId}#job-qc">Return to job and QC</a>
  </div>
  <section class="employee-card">
+  <fieldset class="evidence-controls" id="completion-controls" aria-label="Prepare photos or video">
   <h2>Describe the work</h2>
   <div class="evidence-fields">
    <label class="evidence-field">Evidence category
@@ -76,6 +77,7 @@ async function start(){
     </div>
    </section>
   </div>
+  </fieldset>
  </section>
  <section class="employee-card"><h2>Save queued evidence</h2>
   <div id="completion-queue" role="status"></div>
@@ -84,13 +86,15 @@ async function start(){
  </section>
  <section class="employee-card" id="completion-saved"></section>`;
  window.dispatchEvent(new Event('shop-route-change'));
+ const captureControls = host.querySelector('#completion-controls');
  const run = async fn => {
   if (busy) return;
   busy = true;
+  captureControls.disabled = true;
   host.querySelector('#completion-upload').disabled = true;
   try { await fn(); }
   catch (error) { status(error.message + ' Keep the original and review the queue before retrying.',true); }
-  finally { busy = false; paint(); }
+  finally { busy = false; captureControls.disabled = false; paint(); }
  };
  document.querySelector('#completion-photos').onchange=event=>run(()=>addFiles(event.target,false));document.querySelector('#completion-video').onchange=event=>run(()=>addFiles(event.target,true));document.querySelector('#completion-upload').onclick=()=>run(upload);attachCameraCapture(document.querySelector('#completion-photos'));attachCameraCapture(document.querySelector('#completion-video'),{videoMode:true});paint();await saved();status('Review queued and saved evidence separately. No upload is final before server acceptance.');
 }

@@ -298,6 +298,7 @@ async function openIntake({mode='push',params}={}){
  if(!intake){
   const previous=getStored(draftKey(employeeId,'intake','session'))||{};
   intake=new IntakeSession({request,persist:state=>intakePersist(state,employeeId),draft:previous});
+  if(Object.keys(previous).length&&!intake.state.navigationId)intake.save();
  }
  const session=intake,s=session.state,customerId=Number(params?.get('customerId')),vehicleId=Number(params?.get('vehicleId'));
  const earlierDraft=params?.has('step')&&history.state?.employeeIntakeId;
@@ -361,7 +362,7 @@ function renderIntake(mode='push'){
   const text=step+'. '+safe(label);
   return `<li class="${current?'current':''}"${current?' aria-current="step"':''}>${selectable?`<button type="button" data-intake-step="${step}">${text}</button>`:text}</li>`;
  }).join('');
- const warning=s.uncertain?`<section class="employee-notice warn"><strong>Save result needs review</strong><p>${safe(s.uncertain.message)}</p><p>Find the saved customer, vehicle or job before repeating the operation.</p>${button('Review saved records','id="intake-review-uncertain"')}</section>`:'';
+ const warning=s.uncertain?`<section class="employee-notice warn"><strong>Save result needs review</strong><p>${safe(s.uncertain.message)}</p><p>Find the saved customer, vehicle or job before repeating the operation.</p>${button(s.job?.id?'Open saved work order':'Review saved records','id="intake-review-uncertain"')}</section>`:'';
  shell('New customer intake','Find the customer, confirm the machine, then review the service request.',`<ol class="intake-progress" aria-label="Intake progress">${progress}</ol>${warning}${s.step>1&&!s.complete?intakeIdentity():''}<div id="intake-step"></div>`);
  root().querySelectorAll('[data-intake-step]').forEach(control=>control.onclick=()=>{
   s.step=Number(control.dataset.intakeStep);
@@ -369,7 +370,7 @@ function renderIntake(mode='push'){
   renderIntake();
  });
  if(s.uncertain){
-  $('#intake-review-uncertain').onclick=()=>{s.uncertain=null;s.step=1;s.customerMode='search';intakeTouch();renderIntake();status('Find the earlier saved customer, machine or job before creating another record.',true);};
+  $('#intake-review-uncertain').onclick=()=>{if(s.job?.id){openJob(s.job.id);return;}s.uncertain=null;s.step=1;s.customerMode='search';intakeTouch();renderIntake();status('Find the earlier saved customer, machine or job before creating another record.',true);};
   return;
  }
  if(s.complete&&s.step<4)acceptedIntakeStep(s);

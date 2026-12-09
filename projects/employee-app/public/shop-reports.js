@@ -3,7 +3,7 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const money=value=>(Number(value||0)/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
 let report,requestNumber=0;
 async function api(path,method='GET',body){const response=await fetch(path,{method,credentials:'same-origin',headers:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||`HTTP ${response.status}`);return data;}
-function message(text){q('#reportMessage').textContent=text;q('#reportMessage').style.display='block';}
+function message(text){const node=q('#reportMessage');if(node){node.textContent=text;node.style.display='block';}}
 const jobLink=job=>`<a href="/index.html?view=workorders&amp;workOrderId=${Number(job.id)}&amp;tab=overview" title="Open this work order">${esc(job.refNumber||job.id)}</a><br><small>${esc(job.customerName)}</small>`;
 function queueTable(rows,extra){return `<div class="scroll"><table><thead><tr><th>Work order / customer</th><th>Stage / advisor</th><th>Age / deadline</th><th>Balance</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${jobLink(row)}</td><td>${esc(row.stage)}<br><small>${esc(row.advisorName||'Unassigned')}</small></td><td>${extra(row)}</td><td>${money(row.balanceCents)}</td></tr>`).join('')||'<tr><td colspan="4">No jobs in this queue.</td></tr>'}</tbody></table></div>`;}
 function render(){

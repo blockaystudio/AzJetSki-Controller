@@ -9,7 +9,7 @@ const accountForm=el('#selectAccount'),dayForm=el('#selectDay');
 const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Phoenix',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const retainedKeys=new WeakMap();
 async function api(path,method='GET',body){const response=await fetch(path,{method,credentials:'same-origin',headers:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const value=await response.json().catch(()=>({}));if(!response.ok)throw Error(value.error||`HTTP ${response.status}`);return value;}
-function message(value){el('#message').textContent=value;}
+function message(value){const node=el('#message');if(node)node.textContent=value;}
 function moneyInput(value,label){const raw=String(value??'').trim();if(!/^-?\d+(?:\.\d{1,2})?$/.test(raw))throw Error(`${label}: enter dollars with at most two decimals`);const cents=Math.round(Number(raw)*100);if(!Number.isSafeInteger(cents))throw Error(`${label}: invalid amount`);return cents;}
 async function submit(form,path,body,after,isCurrent=()=>true){
   if(form.dataset.busy||!isCurrent())return;

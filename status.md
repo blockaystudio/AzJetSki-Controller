@@ -1,6 +1,6 @@
 # Windows shop navigation checkpoint
 
-Update 4 is in Windows verification on the isolated `test/windows-employee-app` branch of `blockaystudio/AzJetSki-Controller`. The current reviewed Drive download is Update 3 until the revised executable package passes. Active changes include shared role-based navigation, contextual return links, addressable shop and employee workflows, customer/machine-first job cards, functional test Billing, and an Edge/Chromium click-through audit. Use fictional records and keep the shop’s private runtime outside the repository. Run and download evidence will replace this interim note.
+Update 4 is in Windows verification on the isolated `test/windows-employee-app` branch of `blockaystudio/AzJetSki-Controller`. The current reviewed Drive download is Update 3 until the revised executable package passes. Active changes include shared role-based navigation, contextual return links, addressable shop and employee workflows, customer/machine-first job cards, functional test Billing, and an Edge/Chromium click-through audit. Use fictional records and keep the shop’s private runtime outside the repository. The first Windows walkthrough is run 48290934252 on source 1256fc4c184733748626800090047cb6dfa91023. Its results and any follow-up fixes must be checked before delivery.
 
 # Owner Tracker — current Windows test checkpoint
 
