@@ -1,39 +1,18 @@
-# Active Windows access-guard correction
+# Owner Tracker — current Windows test checkpoint
 
-Owner reports blank tabs and “Employee access protected” after installing the previous Windows package. Source review found a reproducible stale signing-tab lock: the old guard broadcasts a permanent lock before validating any signing capability; it can remove staff roots even while staff API/session remain valid. Separate bfcache handlers also race against a removed employee-app root. Sol Ultra review and independent Windows regression implementation completed; no Linux execution used.
+Updated December 8, 2026 (Pacific). Repository: blockaystudio/AzJetSki-Controller, branch test/windows-employee-app. App: projects/employee-app. Tested source: c5f8ecd600e0196732599fae6cd0b825595d287c, version11.2.0-employee-test.3. Original Windows-Server subtree is unchanged; no Customer Hub or private shop runtime transferred.
 
-Current local changes (not yet published/verified): shared guard verifies authoritative opaque session continuity before accepting a cross-tab lock/auth signal, preserves strict real handoff/account-change locking, retires scrubbed page documents, single history reload owner, stable recovery/retry; server /api/me.employeeAccess adds only opaque HMAC fingerprint + kiosk bit; active user/marker null in kiosk; employee entry has independent guard/recovery; no credentials/raw session IDs disclosed; build3 label and clearer refusal to start over old running server. New Windows tests exercise previous source symptom + persistent profiles/Back/failed check/privacy. Source remains on blockaystudio/AzJetSki-Controller test/windows-employee-app. Preserve all private runtime and original Windows-Server.
+## Current download
+Google Drive (jetskiarizona@gmail.com): https://drive.google.com/file/d/1fKqD4XCXOorHLMCUM93jvyjrC2msgeu_/view?usp=drivesdk
+File: OwnerTracker-Windows-Test-Update3.zip,56804621bytes. Existing Drive file ID/access/parent retained, raw ZIP updated and renamed; older GitHub releases remain available. Drive MD5 matches5fab7d9cb36ed331aa47cd94b34b42fe. ZIP SHA256701a18df6e53246e1408cfd3b8c2aeb6df5bc93ae21e5eddab69a4129a70b76f. Release: https://github.com/blockaystudio/AzJetSki-Controller/releases/tag/employee-windows-test-48237975701
 
-Next: read-only review, publish, run Windows native suite + new regressions + old tab/media/E2E/portable-package checks to green, build Windows update3, upload verified ZIP to jetskiarizona@gmail.com Drive and provide its link. Live data/providers/cutover remain excluded.
+## Correction and proof
+Owner reported blank windows and “Employee access protected.” Windows reproduced the previous guard deleting Payments DOM when a fragmentless signing tab reopened, despite the same valid staff session and staff API HTTP200. The guard now treats cross-tab messages as prompts for fresh server verification, not permission changes. /api/me returns only an opaque per-session HMAC continuity marker and kiosk bit, never credentials/raw session identifiers. Authenticated bootstrap synchronously coordinates with the guard before private render; a fresh server check controls uncovering. Real handoffs, expired/revoked sessions and role/account changes still scrub staff DOM and require reauthentication. Signing-page reloads cannot announce an unaccepted handoff. Retired history pages stay covered and have one reload owner. Temporary failures offer Retry; failed modules have independent recovery. Build label3 and occupied-port messages make an older still-running server visible.
 
----
+Windows run https://github.com/blockaystudio/AzJetSki-Controller/actions/runs/48237975701 passed:424/424 native tests;156 JS syntax + PowerShell parsing; old-source symptom reproduction; both kiosk/bootstrap response orders; Chromium+Edge reused profiles, stale/expired signing tabs, delayed auth/lock signals, failed-check retry, Back/native and deterministic history, real kiosk/reauth and account-scoped drafts; all existing tabs/media/9 E2E groups; encrypted restore; actual PowerShell5.1 launcher/ACLs/restart; extracted ZIP with bundled Node22/Sharp, no system Node on PATH, truthful port-conflict refusal, persistent jobs/passwords/backup. Physical office PC and phone remain user acceptance checks. No Linux runtime/browser execution used for this correction.
 
-# Owner Tracker Windows test release
+## Install/update
+Close ALL old Owner Tracker browser tabs and the old server console. Extract new ZIP to a NEW folder, run START-OWNER-TRACKER.cmd and confirm console version11.2.0-employee-test.3. Leave console open. URL http://127.0.0.1:18879/employee.html. Private passwords: windows/Open-Test-Logins.cmd. Existing %LOCALAPPDATA%/OwnerTrackerEmployeeTest/runtime records, photos, signatures and credentials are preserved; encrypted backup precedes reopening. Never delete/reset the data folder to troubleshoot. If port18879 is busy, the new update has not started; stop the old test server first.
 
-Updated December 8, 2026 (Pacific).
-
-## Authoritative source and download
-- Repository: blockaystudio/AzJetSki-Controller, branch test/windows-employee-app.
-- Application: projects/employee-app. Tested source: 5561da9f949964203c7e0076bf3d957ce8c2d12c.
-- Release: https://github.com/blockaystudio/AzJetSki-Controller/releases/tag/employee-windows-test-48226009656
-- Windows verification: https://github.com/blockaystudio/AzJetSki-Controller/actions/runs/48226009656
-- Package: OwnerTracker-Windows-Test.zip, Windows x64, version11.2.0-employee-test.2; portable Node22.23.4 and Windows Sharp dependencies included. ZIP SHA-256: 15d93408cab0383f8bd25119b4939b6c3c19cee162d3d978b086743fc03424bc.
-- Original Windows-Server tree unchanged byte-for-byte. No Customer Hub transfer, private runtime, real customer records, OAuth secrets or passwords published. User explicitly selected this repository after the earlier destination mismatch.
-
-## Completed and verified on Windows
-155 JavaScript syntax files plus PowerShell parsing;423/423 native tests; all10 main routes and context pages in Chromium and Edge; direct camera JPEG/H264 MP4 capture and save; new $140 diagnostic/specific-work policy, mandatory check-in/signature gates, VIN/hours/walk-around and private QC media; retries/role isolation; encrypted backup/restore and restart; PowerShell5.1 launcher with paths containing spaces and private Windows ACLs; all9 existing persistent E2E groups. Delivered ZIP additionally extracted and launched via its actual CMD with global Node absent from PATH; bundled Node/Sharp, fresh private login and persistent restart/backup passed.
-
-## Behavior
-Shared blank tabs fixed by keeping static assets out of test API lockdown. New intakes disclose $140 diagnostics waived on authorized repair, with explicit specific-work exception. Completed check-in details/evidence or truthful per-item exceptions and customer signature required. Quoted labor hours and additional-hour requests replace timer controls; historical time records remain and cannot strand a QC-passed job. Unexpected-variable terms require new approval before exceeding scope/cap. Lake test325 recommended / tank test195 limited; preset fills a quote line only, explicit save/approval required, tank acknowledgment retained in signed record/PDF. Actual QC test method is recorded; mismatches require review. No automatic fee collection or unapproved extras.
-
-## Update/start
-Stop old server console. Extract all files to a NEW local folder; double-click START-OWNER-TRACKER.cmd; leave console open. Open http://127.0.0.1:18879/employee.html. Private role passwords: windows/Open-Test-Logins.cmd. Existing test data and passwords under %LOCALAPPDATA%/OwnerTrackerEmployeeTest/runtime are reused; encrypted backup precedes existing-runtime startup. Never delete/reset that data folder to troubleshoot.
-
-## Limits / next work
-Synthetic test release only. Live messaging, payments, purchases, Google Calendar OAuth/sync and DocuSign sending remain disabled/unverified for this release. Real office-PC, iPhone/tablet camera/HEIC/rotation/backgrounding and trusted HTTPS/multi-device acceptance remain necessary. Owner must still confirm whether tank/lake prices replace/add to diagnostic140 and which fees remain payable on authorized repair; automatic combined pricing is intentionally absent. No production data migration or cutover performed.
-
-Release acceptance is Windows-specific. The inherited legacy Linux workflow triggered on the first import, then this branch was explicitly excluded. Those results are not Windows evidence. See docs/handoffs/windows_employee_test.md and projects/employee-app/docs/WINDOWS_UPDATE.md. Future implementation should extend this tested source, preserve data/approvals, run Windows checks and keep private files outside Git.
-
-
-## Google Drive download copy
-At owner request, verified Windows ZIP uploaded to jetskiarizona@gmail.com My Drive: https://drive.google.com/file/d/1fKqD4XCXOorHLMCUM93jvyjrC2msgeu_/view?usp=drivesdk . File56678925bytes; Drive MD5 matches local784a8a27ce7bd2a43fe95b2af1581661 and published Windows build SHA25615d93408cab0383f8bd25119b4939b6c3c19cee162d3d978b086743fc03424bc. No public sharing added. Use this Drive link for user downloads because earlier GitHub/chat file links did not open.
+## Boundaries / open work
+Synthetic test release only. $140 diagnostic/specific-work, intake signatures, VIN/hours/video, QC media, quoted/additional labor and tank195/lake325 disclaimers retained. Diagnostic/test fee combination remains an owner policy decision; no automatic combined pricing. Live messages, charging, purchasing, Google Calendar OAuth and DocuSign sends stay disabled/unverified in this test build. Trusted shop HTTPS/multi-device access, physical cameras/HEIC/rotation, actual office hardware, provider configuration and production cutover are separate rollout work. Preserve original records/integrations and verify future app changes on Windows. Details: docs/handoffs/windows_access_guard_update3.md and app docs/WINDOWS_UPDATE.md.
