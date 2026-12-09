@@ -1,3 +1,11 @@
+# Update 4 · Shop navigation on Windows
+
+After closing the previous server and tabs, extract the complete ZIP into a new folder and run START-OWNER-TRACKER.cmd. The console shows **11.2.0-employee-test.4**. It uses your existing private test records and sign-ins.
+
+Front desk and owner can reach **Sales / POS**, **Calendar**, **Check in** and **Jobs** from every staff screen. **More** contains customer records, payments, inventory and tools available to your role. Technicians start with their assigned jobs and device drafts. Use **Back** to return to the previous shop screen. A link opened directly offers its parent workspace instead. The private customer signing screen contains only the current document.
+
+A work order opens with the machine, customer and next action. The check-in follows the customer, machine, complaint and review steps, then links to condition evidence and signatures. Completed-work evidence is available from QC. In Billing, choose a repair to see its balance and open its signatures. All appointments and transactions in this release are fictional.
+
 # Update 3: restored-window access recovery
 
 This update corrects stale customer-signing tabs broadcasting a permanent staff lock without a new handoff. Incoming browser signals now hide the view immediately and check the current authenticated server session before restoring it or securely clearing it. A fresh password login gets a new opaque continuity marker; the marker cannot authenticate requests and is never broadcast or persisted to browser storage. Genuine handoff, expired/revoked sessions and account changes still clear staff records and require a password.

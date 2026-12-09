@@ -7,7 +7,7 @@ app=Path(__file__).resolve().parents[1];output=Path(args.output)
 if not (app/'node_modules/sharp').is_dir():raise SystemExit('npm ci must succeed on Windows first')
 with tempfile.TemporaryDirectory(prefix='employee-windows-package-') as temporary:
  root=Path(temporary)/'OwnerTracker-Windows-Test'
- shutil.copytree(app,root,ignore=shutil.ignore_patterns('.git','.updates','portable-node','OwnerTrackerDesktop.exe','ORDER_AGENT_TEST.cmd','SETUP_FIRST.cmd','BACKUP_NOW.cmd','*.sqlite','*.sqlite-wal','*.sqlite-shm','*.otb','credentials.json','runtime.json','.env','private.env','__pycache__'))
+ shutil.copytree(app,root,ignore=shutil.ignore_patterns('.git','.updates','portable-node','OwnerTrackerDesktop.exe','ORDER_AGENT_TEST.cmd','SETUP_FIRST.cmd','BACKUP_NOW.cmd','*.sqlite','*.sqlite-wal','*.sqlite-shm','*.otb','credentials.json','runtime.json','.env','private.env','__pycache__','screenshots','windows-navigation-report.json'))
  shutil.copytree(Path(args.node_directory),root/'portable-node')
  (root/'START-OWNER-TRACKER.cmd').write_bytes(b'@echo off\r\ncall "%~dp0windows\\Start-OwnerTracker.cmd" %*\r\n')
  (root/'START-HERE.txt').write_text('Extract ALL files. Double-click START-OWNER-TRACKER.cmd. Keep the server console open. Use windows/Open-Test-Logins.cmd for privately generated local credentials. Existing test data in LOCALAPPDATA/OwnerTrackerEmployeeTest/runtime is preserved. This includes portable Node22 and Windows dependencies; no Node installation or administrator changes are needed. TEST APP ONLY; live messaging, charging, ordering and DocuSign sends remain disabled. See docs/WINDOWS_UPDATE.md.\n')

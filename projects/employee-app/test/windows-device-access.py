@@ -392,6 +392,10 @@ def reproduce_previous_guard(playwright, profile, suite, source):
 
         def use_previous_guard(page):
             if source is not None:
+                # The historical guard predates the role export used by the new navigation.
+                page.route('**/shop-navigation.js', lambda route: route.fulfill(
+                    content_type='text/javascript; charset=utf-8', body='export {};',
+                ))
                 page.route(re.compile(r'/employee-device-guard\.js(?:\?.*)?$'), lambda route: route.fulfill(
                     content_type='text/javascript; charset=utf-8', body=source,
                 ))

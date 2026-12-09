@@ -4,7 +4,7 @@ Run: python test/browser-legacy.py (requires Playwright and Chromium).
 import json
 import os
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote_plus, urlparse
 from playwright.sync_api import sync_playwright, expect
 
 PUBLIC = Path(__file__).resolve().parents[1] / 'public'
@@ -16,7 +16,8 @@ with sync_playwright() as playwright:
         executable = '/usr/bin/chromium'
     browser = playwright.chromium.launch(headless=True, executable_path=executable, args=['--no-sandbox', '--disable-dev-shm-usage'])
     page = browser.new_page(viewport={'width': 1440, 'height': 900})
-    errors, requests = [], []
+    errors, requests, addresses = [], [], []
+    page.on('framenavigated', lambda frame: addresses.append(unquote_plus(frame.url)) if frame == page.main_frame else None)
     page.on('pageerror', lambda error: errors.append(str(error)))
 
     def response(route):
@@ -53,7 +54,8 @@ with sync_playwright() as playwright:
         page.get_by_role('button', name='Next', exact=True).click()
         expect(page.locator('#results')).to_contain_text('Showing 51–100 of 107 receipts.')
         # Editing search fields does not change the history scope of an existing page.
-        page.locator('[name=q]').fill('Fictional new search')
+        private_search = 'Fictional new search 602-555-0199'
+        page.locator('[name=q]').fill(private_search)
         page.locator('[name=scope]').select_option('customers')
         page.get_by_role('button', name='Next', exact=True).click()
         expect(page.locator('#results')).to_contain_text('Showing 101–107 of 107 receipts.')
@@ -61,27 +63,69 @@ with sync_playwright() as playwright:
         expect(page.get_by_role('button', name='Next', exact=True)).to_be_disabled()
         page.locator('[data-receipt="PAGE-T-106"]').click()
         expect(page.locator('#detail')).to_contain_text('Original transaction: PAGE-T-106')
+        receipt_url = page.url
+        page.go_back()
+        expect(page.locator('#results')).to_contain_text('Page 3 of 3')
+        expect(page.locator('#detail')).not_to_contain_text('Original transaction')
+        expect(page.locator('[name=q]')).to_have_value(private_search)
+        expect(page.locator('[name=scope]')).to_have_value('customers')
+        page.go_forward()
+        expect(page.locator('#detail')).to_contain_text('Original transaction: PAGE-T-106')
+        assert page.url == receipt_url
+        page.locator('[data-results-back]').click()
+        expect(page.locator('#detail')).not_to_contain_text('Original transaction')
+        expect(page.locator('#results')).to_contain_text('Page 3 of 3')
         page.get_by_role('button', name='Previous', exact=True).click()
         expect(page.locator('#results')).to_contain_text('Page 2 of 3')
         page.get_by_role('button', name='Search', exact=True).click()
         expect(page.locator('#results')).to_contain_text('Showing 1–50 of 106 customers.')
-        assert requests[-1] == ('/api/legacy/customers', {'page': '1', 'q': 'Fictional new search'}), requests[-1]
+        assert requests[-1] == ('/api/legacy/customers', {'page': '1', 'q': private_search}), requests[-1]
         page.get_by_role('button', name='Next', exact=True).click()
         expect(page.locator('#results')).to_contain_text('Showing 51–100 of 106 customers.')
         page.locator('[data-customer="PAGE-C-050"]').click()
         expect(page.locator('#results')).to_contain_text('Showing 1–50 of 107 receipts.')
         assert requests[-1] == ('/api/legacy/receipts', {'page': '1', 'customerId': 'PAGE-C-050'}), requests[-1]
+        purchase_url = page.url
+        page.go_back()
+        expect(page.locator('#results')).to_contain_text('Showing 51–100 of 106 customers.')
+        expect(page.locator('[name=q]')).to_have_value(private_search)
+        page.go_forward()
+        expect(page.locator('#results')).to_contain_text('original customer ID: PAGE-C-050')
+        assert page.url == purchase_url
+        page.get_by_role('button', name='Back to customers', exact=False).click()
+        expect(page.locator('#results')).to_contain_text('Page 2 of 3')
+        expect(page.locator('[data-customer="PAGE-C-050"]')).to_be_visible()
+        page.locator('[data-customer="PAGE-C-050"]').click()
+        expect(page.locator('#results')).to_contain_text('Showing 1–50 of 107 receipts.')
         page.locator('[name=scope]').select_option('receipts')
         page.get_by_role('button', name='Search', exact=True).click()
         expect(page.locator('#results')).to_contain_text('Showing 1–50 of 107 receipts.')
         page.locator('[name=q]').fill('Unsubmitted edit')
         page.get_by_role('button', name='Next', exact=True).click()
         expect(page.locator('#results')).to_contain_text('Showing 51–100 of 107 receipts.')
-        assert requests[-1] == ('/api/legacy/receipts', {'page': '2', 'q': 'Fictional new search'}), requests[-1]
+        assert requests[-1] == ('/api/legacy/receipts', {'page': '2', 'q': private_search}), requests[-1]
         page.set_viewport_size({'width': 390, 'height': 844})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        page.locator('[data-receipt="PAGE-T-050"]').click()
+        expect(page.locator('#detail')).to_be_visible()
+        expect(page.locator('#results')).not_to_be_visible()
+        page.locator('[data-results-back]').click()
+        expect(page.locator('#results')).to_be_visible()
+        expect(page.locator('[name=q]')).to_have_value('Unsubmitted edit')
+        hidden_terms = ['Fictional new search', '602-555-0199', 'Unsubmitted edit']
+        assert all(not any(term in address for term in hidden_terms) for address in addresses), addresses
+        assert not any(term in page.evaluate('JSON.stringify(history.state)') for term in hidden_terms)
+        page.reload()
+        expect(page.locator('#results')).to_contain_text('Enter your search again')
+        expect(page.locator('[name=q]')).to_have_value('')
+        page.goto(receipt_url)
+        expect(page.locator('#detail')).to_contain_text('Original transaction: PAGE-T-106')
+        page.reload()
+        expect(page.locator('#detail')).to_contain_text('Original transaction: PAGE-T-106')
+        page.locator('[data-results-back]').click()
+        expect(page.locator('#results')).to_contain_text('Page 3 of 3')
         assert not errors, errors
-        print('PASS: archive paging, customer/query scopes, new-search reset, receipt selection and mobile layout')
+        print('PASS: archive customer history, paging, receipt deep link, browser Back/Forward, visible Back, narrow layout and private search restoration')
     finally:
         browser.close()
 

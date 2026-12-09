@@ -44,7 +44,7 @@ function formValue(form) {
 
 // Forms are compared with their mounted values, so correcting an edit back to
 // its original value is clean. Failed saves retain their dirty state.
-export function createUnsavedGuard(root,{confirmLeave=message=>globalThis.confirm(message)}={}) {
+export function createUnsavedGuard(root,{confirmLeave=message=>globalThis.confirm(message),leaveMessage='You have unsaved changes in this job. Discard them and leave?'}={}) {
   const baselines=new WeakMap(),restoredDrafts=new WeakSet();
   const observe=()=>root.querySelectorAll('form').forEach(form=>{if(!baselines.has(form))baselines.set(form,formValue(form));});
   const dirty=(scope=root)=>{observe();return [...scope.querySelectorAll('form')].filter(form=>restoredDrafts.has(form)||baselines.get(form)!==formValue(form));};
@@ -56,7 +56,7 @@ export function createUnsavedGuard(root,{confirmLeave=message=>globalThis.confir
   observer?.observe(root,{childList:true,subtree:true});observe();
   return {
     dirty,markSaved(form){if(form){restoredDrafts.delete(form);baselines.set(form,formValue(form));}},
-    canLeave(){return !dirty().length||confirmLeave('You have unsaved changes in this job. Discard them and leave?');},
+    canLeave(){return !dirty().length||confirmLeave(leaveMessage);},
     canSwitch(panel){return !dirty(panel).length||confirmLeave('This section has unsaved changes. Switch tabs? Your edits will stay in this job until you save or leave.');},
     canDiscard(scope){return !dirty(scope).length||confirmLeave('Discard the unsaved changes in this form?');},
     destroy(){observer?.disconnect();root.removeEventListener('focusin',focus);root.removeEventListener('workspace:saved',saved);root.removeEventListener('workspace:restored',restored);}

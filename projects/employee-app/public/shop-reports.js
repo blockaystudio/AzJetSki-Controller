@@ -1,10 +1,10 @@
 const q=selector=>document.querySelector(selector);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=value=>(Number(value||0)/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
-let report;
+let report,requestNumber=0;
 async function api(path,method='GET',body){const response=await fetch(path,{method,credentials:'same-origin',headers:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||`HTTP ${response.status}`);return data;}
 function message(text){q('#reportMessage').textContent=text;q('#reportMessage').style.display='block';}
-const jobLink=job=>`<a href="/?view=workorders" title="Open work orders">${esc(job.refNumber||job.id)}</a><br><small>${esc(job.customerName)}</small>`;
+const jobLink=job=>`<a href="/index.html?view=workorders&amp;workOrderId=${Number(job.id)}&amp;tab=overview" title="Open this work order">${esc(job.refNumber||job.id)}</a><br><small>${esc(job.customerName)}</small>`;
 function queueTable(rows,extra){return `<div class="scroll"><table><thead><tr><th>Work order / customer</th><th>Stage / advisor</th><th>Age / deadline</th><th>Balance</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${jobLink(row)}</td><td>${esc(row.stage)}<br><small>${esc(row.advisorName||'Unassigned')}</small></td><td>${extra(row)}</td><td>${money(row.balanceCents)}</td></tr>`).join('')||'<tr><td colspan="4">No jobs in this queue.</td></tr>'}</tbody></table></div>`;}
 function render(){
   const c=report.cashflow,w=report.workOrders,queues=report.queues,spread=report.partsSpread,max=Math.max(1,...Object.values(w.currentStageOfOpenedJobs));
@@ -18,9 +18,38 @@ function render(){
   <section class="card full"><h2>Service follow-up candidates</h2><p class="muted">Customers whose most recent recorded completed service was at least 30 days ago, with no future scheduled appointment. These are review candidates, not automatic marketing or promised maintenance recommendations.</p><form id="retention"><div class="scroll"><table><thead><tr><th>Prepare draft</th><th>Customer</th><th>Last completed service</th><th>Contact readiness</th></tr></thead><tbody>${report.retentionCandidates.map(customer=>`<tr><td><input type="checkbox" name="customerId" value="${customer.customerId}" ${customer.draftEligible?'':'disabled'} aria-label="Select ${esc(customer.customerName)}"></td><td>${esc(customer.customerName)}</td><td>${esc(customer.lastServiceDate)}<br><small>${customer.daysSinceService} days ago · WO #${customer.lastWorkOrderId}</small></td><td>${esc(customer.reason)}</td></tr>`).join('')||'<tr><td colspan="4">No follow-up candidates.</td></tr>'}</tbody></table></div><button class="btn primary">Prepare selected service follow-up drafts</button><a class="btn" href="/shop-management.html">Review communications outbox</a></form><p class="muted">Draft preparation does not send email. Service consent is checked again before delivery; marketing permission remains separate.</p></section></div><p class="muted">${esc(report.notice)}</p>`;
   q('#retention').onsubmit=async event=>{event.preventDefault();const form=event.target,customerIds=[...form.querySelectorAll('input:checked')].map(input=>Number(input.value));if(!customerIds.length)return message('Select eligible customers first.');if(customerIds.length>25)return message('Prepare at most 25 drafts at a time.');const button=form.querySelector('button');button.disabled=true;try{const result=await api('/api/reports/retention-drafts','POST',{confirmDrafts:true,customerIds});message(`${result.notice} ${result.results.filter(r=>r.messageId).length} draft records ready.`);}catch(error){message(error.message);}finally{button.disabled=false;}};
 }
-async function load(){try{const form=q('#range'),params=new URLSearchParams({from:form.elements.from.value,to:form.elements.to.value});report=await api('/api/reports/dashboard?'+params);form.elements.from.value=report.from;form.elements.to.value=report.to;render();}catch(error){q('#report').innerHTML=`<section class="card"><h2>Report unavailable</h2><p>${esc(error.message)}</p><a class="btn" href="/">Sign in as owner or manager</a></section>`;}}
-const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Phoenix',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());q('#range').elements.to.value=today;q('#range').elements.from.value=today.slice(0,8)+'01';
-q('#range').onsubmit=event=>{event.preventDefault();load();};q('#print').onclick=()=>window.print();
+const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Phoenix',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const form=q('#range');
+function restoreRange(){
+  const params=new URLSearchParams(location.search);
+  form.elements.from.value=params.get('from')||today.slice(0,8)+'01';
+  form.elements.to.value=params.get('to')||today;
+}
+async function load(){
+  const attempt=++requestNumber;
+  const params=new URLSearchParams({from:form.elements.from.value,to:form.elements.to.value});
+  report=null;q('#export').disabled=true;q('#print').disabled=true;
+  q('#reportMessage').style.display='none';
+  q('#report').innerHTML='<p role="status">Loading shop report…</p>';
+  try{
+    const received=await api('/api/reports/dashboard?'+params);
+    if(attempt!==requestNumber||!form.isConnected)return;
+    report=received;render();q('#export').disabled=false;q('#print').disabled=false;
+  }catch(error){
+    if(attempt!==requestNumber||!form.isConnected)return;
+    q('#report').innerHTML=`<section class="card"><h2>Report unavailable</h2><p>${esc(error.message)}</p><p>Check the dates and use Update report to retry.</p></section>`;
+  }
+}
+form.onsubmit=event=>{
+  event.preventDefault();
+  const query=new URLSearchParams({from:form.elements.from.value,to:form.elements.to.value});
+  const url=location.pathname+'?'+query;
+  if(location.pathname+location.search!==url){
+    history.pushState({},'',url);window.dispatchEvent(new Event('shop-route-change'));
+  }
+  load();
+};
+window.addEventListener('popstate',()=>{if(form.isConnected){restoreRange();load();}});
+q('#print').onclick=()=>window.print();
 q('#export').onclick=()=>{if(!report)return;const safe=value=>{let raw=String(value??'');if(/^[=+\-@\t\r]/.test(raw))raw="'"+raw;return '"'+raw.replaceAll('"','""')+'"';};const rows=[['Owner Tracker management report',report.from,report.to,'America/Phoenix'],['Basis',report.cashflow.basis],['Method','Received cents','Refund cents','Net cents'],...Object.entries(report.cashflow.methods).map(([method,value])=>[method,value.receivedCents,value.refundCents,value.netCents]),[],['Jobs opened',report.workOrders.opened],['Jobs completed with recorded close dates',report.workOrders.completed],['Average completed cycle days',report.workOrders.averageCompletedCycleDays??'Unavailable'],['Quoted known-cost retail line spread cents',report.partsSpread.knownCostLineSpreadCents??'Unavailable'],['Margin caveat',report.partsSpread.basis]];const blob=new Blob([rows.map(row=>row.map(safe).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=`OwnerTracker-report-${report.from}-${report.to}.csv`;link.click();URL.revokeObjectURL(url);};
-load();
-
+restoreRange();load();

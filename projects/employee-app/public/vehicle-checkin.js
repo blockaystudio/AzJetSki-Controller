@@ -58,11 +58,11 @@ async function preparePhoto(file,{retainOriginal=false}={}) {
 
 async function mount(user) {
   const root=document.querySelector('#mobile-app'),params=new URLSearchParams(location.search),workOrderId=Number(params.get('workOrderId'));
-  let employeePage=false,testBanner=false;
-  const shell=body=>{root.innerHTML=`<main class="checkin-shell"><header class="topbar"><strong>Owner Tracker</strong><span class="user-chip" aria-label="Active employee">Signed in as ${safe(user.displayName||user.username)}</span></header>${testBanner?'<p class="notice" role="status"><strong>TEST APP — NOT LIVE</strong></p>':''}${employeePage?'<nav class="daily-nav"><a href="/employee.html">Employee workspace</a></nav>':dailyNavigation(user.role)}${body}</main>`;};
+  let testBanner=false;
+  const shell=body=>{root.innerHTML=`<main class="checkin-shell"><header class="topbar"><strong>Owner Tracker</strong><span class="user-chip" aria-label="Active employee">Signed in as ${safe(user.displayName||user.username)}</span></header>${testBanner?'<p class="notice" role="status"><strong>TEST APP — NOT LIVE</strong></p>':''}${dailyNavigation(user.role)}${body}</main>`;};
   if(!Number.isSafeInteger(workOrderId)||workOrderId<1){shell('<h1>Vehicle check-in</h1><p>Open a saved repair to start its vehicle check-in.</p><a class="btn primary" href="/?view=workorders">Choose a repair</a>');return;}
   let context=await request(`/api/vehicle-checkins/context?workOrderId=${workOrderId}`);
-  const employeeMode=context.employeeMode===true;employeePage=employeeMode;testBanner=context.testMode===true;
+  const employeeMode=context.employeeMode===true;testBanner=context.testMode===true && !document.querySelector('.employee-test-banner');
   const checklistField=key=>employeeMode?`checklist_${key}`:key;
   const scope=`${user.id}:${workOrderId}`,storageKey=`ownertracker.checkin.${scope}`;
   let local=null;try{local=JSON.parse(localStorage.getItem(storageKey)||'null');}catch{}

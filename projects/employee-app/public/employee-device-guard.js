@@ -9,6 +9,10 @@ const signInEntry=isBrowser&&location.pathname==='/employee.html';
 let channel=null,lastSignal=null,expectedIdentity=null,checking=null,activeAbort=null;
 let generation=0,permanentlyLocked=false,retired=false,started=false,startupFailed=false,everVerified=false;
 let overlay=null,overlayTitle=null,overlayMessage=null,retryButton=null,originalTitle='Employee workspace',lockMessage='';
+let shopRole = '';
+export function verifiedShopRole(){
+ return !customerMode && !permanentlyLocked && !retired && !startupFailed ? shopRole : '';
+}
 const nativeFetch=isBrowser?window.fetch.bind(window):null;
 
 export function employeeDeviceSignalAllowed(value){
@@ -119,7 +123,10 @@ async function verifyAccess({restart=false}={}){
    if(expectedIdentity&&current!==expectedIdentity){
     lock('The employee session changed or ended. Sign in with your password before viewing staff records.');return;
    }
-   expectedIdentity=current;uncover();
+   expectedIdentity=current;
+   shopRole=current && !kiosk ? String(data.user.role) : '';
+   document.dispatchEvent(new Event('employee-shop-role'));
+   uncover();
   }catch(error){
    if(check===generation&&!permanentlyLocked&&!retired&&!startupFailed){
     cover(error.message==='Restart the updated shop server, then retry access.'?error.message:'Cannot verify employee access. Keep the shop server window open, reconnect and retry. Pending drafts have not been deleted.','unavailable');

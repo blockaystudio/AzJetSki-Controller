@@ -1,6 +1,7 @@
 // Shared daily navigation, accessible form labels and accurate operation outcomes.
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function dailyNavigation(role,active=''){
+ if(typeof document!=='undefined' && document.documentElement?.hasAttribute('data-shop-workspace'))return '';
  const staff=['owner','manager','service_writer','advisor'].includes(role),manager=['owner','manager'].includes(role);
  const items=role==='technician'?[['mywork','My Jobs','/?view=mywork'],['workorders','Jobs','/?view=workorders']]:[['dashboard','Today','/'],['workorders','Jobs','/?view=workorders'],...(staff?[['customers','Customers & Units','/?view=customers']]:[]),...(['owner','manager','service_writer','advisor','parts'].includes(role)?[['parts','Parts & Inventory','/shop-ops.html?tab=stock']]:[]),...(staff?[['payments','Payments','/?view=payments'],['schedule','Schedule','/shop-ops.html?tab=schedule']]:[])];
  const secondary=[['Shop Desktop','/desktop.html'],...(staff?[['New Repair / Check In','/intake.html','intake'],['Units','/?view=vehicles'],['Invoices & Documents','/billing.html'],['Printer & Tax','/?view=hardware']]:[]),...(['owner','manager','service_writer','advisor','parts'].includes(role)?[['Supplier Carts','/?view=procurement'],['Lot & Pickup','/shop-ops.html?tab=lot'],['Counter Sales & Special Orders','/shop-ops.html?tab=retail']]:[]),...(['owner','manager','advisor','parts'].includes(role)?[['Purchasing & Receiving','/shop-management.html']]:[]),...(manager?[['Accounting & Returns','/accounting.html'],['Reports','/shop-reports.html'],['Employees','/?view=employees'],['Settings & Connections','/shop-management.html?tab=connections'],['Setup & Launch','/launch.html']]:[]),...(role==='owner'?[['Security & Recovery','/?view=security']]:[])];
@@ -31,6 +32,6 @@ if(typeof document!=='undefined'){
  const pending=()=>enhanceAccessibility();pending();
  new MutationObserver(pending).observe(document.body,{childList:true,subtree:true});
  const holder=document.querySelector('#shared-navigation');
- if(holder)fetch('/api/me').then(r=>r.json()).then(r=>{if(r.user)holder.innerHTML=dailyNavigation(r.user.role,holder.dataset.active||'');}).catch(()=>{});
+ if(holder&&!document.documentElement.hasAttribute('data-shop-workspace'))fetch('/api/me').then(r=>r.json()).then(r=>{if(r.user)holder.innerHTML=dailyNavigation(r.user.role,holder.dataset.active||'');}).catch(()=>{});
 }
 

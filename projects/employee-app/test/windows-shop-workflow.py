@@ -89,7 +89,7 @@ def browser_tabs():
     assert not errors,(route,errors);assert page.locator('#page-startup-recovery').count()==0
     if route in ('workorders','payments','employees'):page.screenshot(path=str(APP/f'docs/screenshots/windows-{channel}-{route}.png'),full_page=True)
     print('PASS Windows',channel,route,flush=True)
-   page.goto(suite.base+'/?view=payments');links=page.locator('nav.daily-nav a').evaluate_all('(links)=>links.map(a=>a.getAttribute("href"))');paths=sorted(set(x for x in links if x and x.startswith('/') and not x.startswith('/?')))
+   page.goto(suite.base+'/?view=payments');page.locator('nav[aria-label="Shop navigation"]').wait_for();links=page.locator('nav[aria-label="Shop navigation"] a[data-shop-area]').evaluate_all('(links)=>links.map(a=>a.getAttribute("href"))');paths=sorted(set(x for x in links if x and x.startswith('/') and not x.startswith('/?')))
    paths += [f'/vehicle-checkin.html?workOrderId={job_id}',f'/arrival-evidence.html?checkin={checkin_id}',f'/completion-evidence.html?job={job_id}',f'/index.html?view=workorders&workOrderId={job_id}']
    for path in paths:
     errors.clear();page.goto(suite.base+path);page.wait_for_function("document.body.innerText.trim().length>150",timeout=20000);page.wait_for_timeout(700)

@@ -316,7 +316,19 @@ async function refreshOrderStatuses() {
 
 function serveStatic(req,res,pathname) {
   const rel=pathname==='/'?'index.html':pathname.slice(1),target=path.resolve(publicDir,rel); if(!target.startsWith(publicDir)||!fs.existsSync(target)||fs.statSync(target).isDirectory())return false;
-  if(employeeMode&&path.extname(target)==='.html'&&!['employee.html','employee-signing.html'].includes(path.basename(target))){let content=fs.readFileSync(target,'utf8');const recovery=content.includes('src="/page-recovery.js"')?'':'<script src="/page-recovery.js"></script>';const guard=content.includes('src="/employee-device-guard.js"')?'':'<script type="module" src="/employee-device-guard.js"></script>';content=content.replace('</head>',recovery+guard+'</head>');if(employeeRuntime.testMode&&!content.includes('TEST APP'))content=content.replace(/<body([^>]*)>/i,'<body$1><div class="employee-test-banner" role="note">TEST APP — NOT LIVE · Synthetic records · No live delivery or charging</div>');res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(content);return true;}
+  if(employeeMode && path.extname(target) === '.html' && path.basename(target) !== 'employee-signing.html'){
+    let content = fs.readFileSync(target,'utf8');
+    const assets = [];
+    if(!content.includes('src="/page-recovery.js"')) assets.push('<script src="/page-recovery.js"></script>');
+    if(!content.includes('src="/employee-device-guard.js"')) assets.push('<script type="module" src="/employee-device-guard.js"></script>');
+    if(!content.includes('href="/shop-navigation.css"')) assets.push('<link rel="stylesheet" href="/shop-navigation.css">');
+    assets.push('<script type="module" src="/shop-navigation.js"></script>');
+    content = content.replace(/<html\b/i,employeeRuntime.testMode ? '<html data-shop-workspace data-shop-test' : '<html data-shop-workspace').replace('</head>',assets.join('')+'</head>');
+    if(employeeRuntime.testMode && !content.includes('TEST APP')) content = content.replace(/<body([^>]*)>/i,'<body$1><div class="employee-test-banner" role="note">TEST APP — NOT LIVE · Fictional records</div>');
+    res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});
+    res.end(content);
+    return true;
+  }
   const ext=path.extname(target),types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'};res.writeHead(200,{'content-type':types[ext]||'application/octet-stream','cache-control':ext==='.html'?'no-store':['.js','.css'].includes(ext)?'no-cache':'public,max-age=3600','x-content-type-options':'nosniff'});fs.createReadStream(target).pipe(res);return true;
 }
 function portalHtml(token,p) {
@@ -339,7 +351,7 @@ const server=http.createServer(async(req,res)=>{
       res.setHeader('cache-control','no-store');
       const locked=Boolean(parseCookies(req).employee_kiosk);
       const signingPublic=p==='/employee-signing.html'||p==='/employee-signing.js'||p==='/employee-signing.css'||p.startsWith('/api/employee/signing/session');
-      const publicAssets=['/styles.css','/ui-foundation.css','/brand-logo.png','/employee-app.css','/employee-app.js','/employee-device-guard.js','/page-recovery.js','/camera-capture.js','/service-test-options.js','/evidence-queues.js','/intake-ui.js','/shared-ui.js','/vehicle-fields.js','/employee.webmanifest','/employee-sw.js'].includes(p);
+      const publicAssets=['/styles.css','/ui-foundation.css','/brand-logo.png','/employee-app.css','/employee-app.js','/employee-device-guard.js','/page-recovery.js','/shop-navigation.css','/shop-navigation.js','/camera-capture.js','/service-test-options.js','/evidence-queues.js','/intake-ui.js','/shared-ui.js','/vehicle-fields.js','/employee.webmanifest','/employee-sw.js'].includes(p);
       if(locked&&!signingPublic&&!publicAssets&&!['/api/login','/api/logout','/api/me','/employee.html','/health'].includes(p)){return p.startsWith('/api/')?json(res,423,{error:'Customer signing mode. Employee password sign-in required.'}):(res.writeHead(303,{location:'/employee.html'}),res.end());}
       const user=currentUser(req);
       if(user?.role==='technician'&&p.startsWith('/api/')&&!p.startsWith('/api/employee/')&&!/^\/api\/media\/\d+$/.test(p)&&!['/api/me','/api/login','/api/logout'].includes(p)&&!p.startsWith('/api/vehicle-checkins'))return json(res,403,{error:'Use your assigned employee workspace'});
@@ -372,7 +384,7 @@ const server=http.createServer(async(req,res)=>{
     if(await deviceRouter(req,res,p,url))return;
     if(await checkoutRouter(req,res,p,url))return;
     if(await posRouter(req,res,p,url))return;
-    if(employeeMode&&p==='/'&&!url.searchParams.has('view')){res.writeHead(303,{location:'/employee.html'});res.end();return;}
+    if(employeeMode&&p==='/'&&!url.searchParams.has('view')&&!url.searchParams.has('workOrderId')){res.writeHead(303,{location:'/employee.html'});res.end();return;}
     if(p==='/health')return json(res,200,{ok:true,name:'Owner Tracker Employee App',appVersion:APP_VERSION,testMode:employeeRuntime.testMode});
     if(p==='/api/login'&&req.method==='POST'){
       const b=await readBody(req),u=db.prepare('SELECT * FROM users WHERE username=? AND active=1').get(String(b.username||'').trim()); const secret=String(b.password||b.pin||'');

@@ -3,3 +3,60 @@
 .employee-app .skip-link{top:6px;transform:translateY(-200%);opacity:0;pointer-events:none}.employee-app .skip-link:focus{transform:none;opacity:1;pointer-events:auto}
 @media(min-width:601px){.employee-app .queue-tabs{flex-wrap:wrap;overflow:visible}}
 
+
+/* The shop menu carries primary navigation. The remaining desk tools fit on a
+   single local row at desktop widths, and wrap without hiding options on phones. */
+.employee-nav {
+  flex-wrap: wrap;
+  overflow: visible;
+  row-gap: 6px;
+}
+.employee-app .employee-nav .btn {
+  min-height: 42px;
+}
+.employee-job .employee-row {
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 3px;
+}
+.employee-job h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.employee-job-customer,
+.employee-job-ref,
+.employee-job .next {
+  overflow-wrap: anywhere;
+}
+.employee-job-ref {
+  color: var(--muted);
+  margin-top: 2px;
+}
+.employee-job .next strong {
+  display: block;
+  margin-bottom: 2px;
+}
+.employee-app .job-shortcuts {
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-top: 14px;
+}
+.employee-app .employee-title h1:focus:not(:focus-visible),
+.employee-app #intake-step h2:focus:not(:focus-visible) {
+  outline: none;
+}
+.intake-progress li:has(button) {
+  padding: 0;
+}
+.employee-app .intake-progress button {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

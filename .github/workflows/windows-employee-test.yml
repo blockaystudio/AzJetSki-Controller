@@ -9,7 +9,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 55
     env:
       PYTHONUTF8: 1
     defaults:
@@ -50,6 +50,12 @@ jobs:
       - name: Full persistent employee journey on Windows
         if: ${{ !cancelled() && steps.windows_tools.outcome == 'success' }}
         run: python test/employee-e2e.py --node node
+      - name: Windows historical receipt paging, search and return navigation (fictional archive)
+        if: ${{ !cancelled() && steps.windows_tools.outcome == 'success' }}
+        run: python test/browser-legacy.py
+      - name: Click through shop workflows, navigation and history on Windows Edge and Chromium
+        if: ${{ !cancelled() && steps.windows_tools.outcome == 'success' }}
+        run: python test/windows-navigation.py --node node
       - name: Build portable Windows package
         run: python scripts/package-windows-employee.py --node-directory (Split-Path (Get-Command node.exe).Source -Parent) --output "$env:RUNNER_TEMP\OwnerTracker-Windows-Test.zip"
       - name: Verify extracted portable Windows package
@@ -67,6 +73,7 @@ jobs:
           name: Windows-test-evidence
           path: |
             projects/employee-app/docs/windows-verification.json
+            projects/employee-app/docs/windows-navigation-report.json
             projects/employee-app/docs/screenshots/windows-*.png
           retention-days: 30
 
