@@ -1,22 +1,27 @@
-# Windows shop navigation checkpoint
+# Owner Tracker shop test release
 
-Update 4 is in native Windows verification on `test/windows-employee-app` in `blockaystudio/AzJetSki-Controller`. The previous Drive download remains Update 3. Windows run 48295376181 on b60e9c170870d4294735332f7a7f5dc23516e9b3 passed all 428 module tests, the restored-session checks, shop workflows, archive paging and 18 of 21 navigation scenarios per browser. It confirmed Calendar returns to the original sale, technician job sections navigate correctly, and a dropped Calendar save response can be retried without making a second customer. The next run covers the corrected setup-page guide request, two test-harness issues, employee identity on the launcher and the wording shown as intake and photo steps advance. Deliver only the package built by the successful Windows workflow. Private customer data and provider credentials stay outside this test release.
+## Current build
 
-# Owner Tracker — current Windows test checkpoint
+**Windows Update 4** is the current shop test download. The tested application is in `projects/employee-app` on `test/windows-employee-app`. Its version is `11.2.0-employee-test.4` and its source commit is `0575c222081232da9c4d69326bbf790a92740109`. Run 48297804394 passed on Windows Server 2025. [Tested source](https://github.com/blockaystudio/AzJetSki-Controller/commit/0575c222081232da9c4d69326bbf790a92740109) · [Windows results](https://github.com/blockaystudio/AzJetSki-Controller/actions/runs/48297804394)
 
-Updated December 8, 2026 (Pacific). Repository: blockaystudio/AzJetSki-Controller, branch test/windows-employee-app. App: projects/employee-app. Tested source: c5f8ecd600e0196732599fae6cd0b825595d287c, version11.2.0-employee-test.3. Original Windows-Server subtree is unchanged; no Customer Hub or private shop runtime transferred.
+The office Drive file is **OwnerTracker-Windows-Test-Update4.zip**. The published Windows release and the Drive copy are 53,026,998 bytes. The release SHA-256 is `01af238b9932746319eae24d4fd5bc07e22913f85427f79c79242ef55c30a293`. The Drive file's size and MD5 matched the verified release. [GitHub download and checksum](https://github.com/blockaystudio/AzJetSki-Controller/releases/tag/employee-windows-test-48297804394)
 
-## Current download
-Google Drive (jetskiarizona@gmail.com): https://drive.google.com/file/d/1fKqD4XCXOorHLMCUM93jvyjrC2msgeu_/view?usp=drivesdk
-File: OwnerTracker-Windows-Test-Update3.zip,56804621bytes. Existing Drive file ID/access/parent retained, raw ZIP updated and renamed; older GitHub releases remain available. Drive MD5 matches5fab7d9cb36ed331aa47cd94b34b42fe. ZIP SHA256701a18df6e53246e1408cfd3b8c2aeb6df5bc93ae21e5eddab69a4129a70b76f. Release: https://github.com/blockaystudio/AzJetSki-Controller/releases/tag/employee-windows-test-48237975701
+## What passed
 
-## Correction and proof
-Owner reported blank windows and “Employee access protected.” Windows reproduced the previous guard deleting Payments DOM when a fragmentless signing tab reopened, despite the same valid staff session and staff API HTTP200. The guard now treats cross-tab messages as prompts for fresh server verification, not permission changes. /api/me returns only an opaque per-session HMAC continuity marker and kiosk bit, never credentials/raw session identifiers. Authenticated bootstrap synchronously coordinates with the guard before private render; a fresh server check controls uncovering. Real handoffs, expired/revoked sessions and role/account changes still scrub staff DOM and require reauthentication. Signing-page reloads cannot announce an unaccepted handoff. Retired history pages stay covered and have one reload owner. Temporary failures offer Retry; failed modules have independent recovery. Build label3 and occupied-port messages make an older still-running server visible.
+- All 428 native module tests passed.
+- Each Windows browser completed 21 of 21 navigation scenarios covering 119 recorded workflow steps at desktop and phone widths. The final report recorded zero unexpected JavaScript, HTTP, request or external-provider errors. The owner, manager, front desk, advisor, technician, parts and read-only user had their own access checks.
+- The existing persistent employee journey passed all nine groups, including vehicle intake, media, private customer signatures, PDF, repair authorization, QC, pickup, restart and encrypted restore.
+- The historical POS walkthrough opened fictional receipts and returned to the originating search and results page. The Windows package test extracted the release, launched it with its bundled Node runtime, checked the port-conflict message and reopened the same jobs and sign-ins after restart.
 
-Windows run https://github.com/blockaystudio/AzJetSki-Controller/actions/runs/48237975701 passed:424/424 native tests;156 JS syntax + PowerShell parsing; old-source symptom reproduction; both kiosk/bootstrap response orders; Chromium+Edge reused profiles, stale/expired signing tabs, delayed auth/lock signals, failed-check retry, Back/native and deterministic history, real kiosk/reauth and account-scoped drafts; all existing tabs/media/9 E2E groups; encrypted restore; actual PowerShell5.1 launcher/ACLs/restart; extracted ZIP with bundled Node22/Sharp, no system Node on PATH, truthful port-conflict refusal, persistent jobs/passwords/backup. Physical office PC and phone remain user acceptance checks. No Linux runtime/browser execution used for this correction.
+## Install on the office PC
 
-## Install/update
-Close ALL old Owner Tracker browser tabs and the old server console. Extract new ZIP to a NEW folder, run START-OWNER-TRACKER.cmd and confirm console version11.2.0-employee-test.3. Leave console open. URL http://127.0.0.1:18879/employee.html. Private passwords: windows/Open-Test-Logins.cmd. Existing %LOCALAPPDATA%/OwnerTrackerEmployeeTest/runtime records, photos, signatures and credentials are preserved; encrypted backup precedes reopening. Never delete/reset the data folder to troubleshoot. If port18879 is busy, the new update has not started; stop the old test server first.
+1. Close the old Owner Tracker tabs and server console.
+2. Use **Extract All** on the Update 4 ZIP and select a new local folder.
+3. Open the extracted folder and double-click **START-OWNER-TRACKER.cmd**. Keep the console open and confirm it displays version `11.2.0-employee-test.4`.
+4. Open `http://127.0.0.1:18879/employee.html` on that PC. The existing employee test accounts still apply. The local **windows\\Open-Test-Logins.cmd** file shows this installation’s generated sign-ins.
 
-## Boundaries / open work
-Synthetic test release only. $140 diagnostic/specific-work, intake signatures, VIN/hours/video, QC media, quoted/additional labor and tank195/lake325 disclaimers retained. Diagnostic/test fee combination remains an owner policy decision; no automatic combined pricing. Live messages, charging, purchasing, Google Calendar OAuth and DocuSign sends stay disabled/unverified in this test build. Trusted shop HTTPS/multi-device access, physical cameras/HEIC/rotation, actual office hardware, provider configuration and production cutover are separate rollout work. Preserve original records/integrations and verify future app changes on Windows. Details: docs/handoffs/windows_access_guard_update3.md and app docs/WINDOWS_UPDATE.md.
+The launcher reuses the private test runtime under `%LOCALAPPDATA%\OwnerTrackerEmployeeTest\runtime` and takes an encrypted backup on restart. Keep that data directory in place.
+
+## Remaining shop acceptance
+
+The office PC, physical phone cameras, printer and payment hardware still need a check with the shop equipment. Live OAuth, DocuSign delivery, messaging, payments, purchasing and production cutover stay outside this fictional test release. The owner’s pricing decision on combining a verification test with a diagnostic remains open. Earlier access-recovery details are in [the Update 3 handoff](docs/handoffs/windows_access_guard_update3.md). The current navigation and verification record is in [the Windows walkthrough](docs/handoffs/windows_shop_walkthrough.md).
