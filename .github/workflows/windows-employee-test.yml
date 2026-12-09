@@ -49,6 +49,8 @@ jobs:
         run: python test/employee-e2e.py --node node
       - name: Build portable Windows package
         run: python scripts/package-windows-employee.py --node-directory (Split-Path (Get-Command node.exe).Source -Parent) --output "$env:RUNNER_TEMP\OwnerTracker-Windows-Test.zip"
+      - name: Verify extracted portable Windows package
+        run: python test/windows-package-smoke.py "$env:RUNNER_TEMP\OwnerTracker-Windows-Test.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: OwnerTracker-Windows-Test

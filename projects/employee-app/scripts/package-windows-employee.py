@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory(prefix='employee-windows-package-') as temporar
  root=Path(temporary)/'OwnerTracker-Windows-Test'
  shutil.copytree(app,root,ignore=shutil.ignore_patterns('.git','.updates','portable-node','OwnerTrackerDesktop.exe','ORDER_AGENT_TEST.cmd','SETUP_FIRST.cmd','BACKUP_NOW.cmd','*.sqlite','*.sqlite-wal','*.sqlite-shm','*.otb','credentials.json','runtime.json','.env','private.env','__pycache__'))
  shutil.copytree(Path(args.node_directory),root/'portable-node')
- (root/'START-OWNER-TRACKER.cmd').write_bytes(b'@echo off\r\ncall "%~dp0windows\\Start-OwnerTracker.cmd"\r\n')
+ (root/'START-OWNER-TRACKER.cmd').write_bytes(b'@echo off\r\ncall "%~dp0windows\\Start-OwnerTracker.cmd" %*\r\n')
  (root/'START-HERE.txt').write_text('Extract ALL files. Double-click START-OWNER-TRACKER.cmd. Keep the server console open. Use windows/Open-Test-Logins.cmd for privately generated local credentials. Existing test data in LOCALAPPDATA/OwnerTrackerEmployeeTest/runtime is preserved. This includes portable Node22 and Windows dependencies; no Node installation or administrator changes are needed. TEST APP ONLY; live messaging, charging, ordering and DocuSign sends remain disabled. See docs/WINDOWS_UPDATE.md.\n')
  files=[p for p in root.rglob('*') if p.is_file()]
  for p in files:
@@ -22,4 +22,4 @@ with tempfile.TemporaryDirectory(prefix='employee-windows-package-') as temporar
 with zipfile.ZipFile(output) as archive:
  if archive.testzip():raise SystemExit('Package integrity failed')
 digest=hashlib.sha256(output.read_bytes()).hexdigest();output.with_suffix(output.suffix+'.sha256').write_text(digest+'  '+output.name+'\n')
-print(json.dumps({'package':output.name,'bytes':output.stat().st_size,'sha256':digest,'platform':'Windows','runtimeIncluded':False}))
+print(json.dumps({'package':output.name,'bytes':output.stat().st_size,'sha256':digest,'platform':'Windows','privateDataIncluded':False,'portableNodeIncluded':True}))

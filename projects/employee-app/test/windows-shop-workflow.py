@@ -124,7 +124,7 @@ def launcher():
      try:client.call('/health');ready=True;break
      except Exception:time.sleep(.2)
     assert ready,'Windows launcher did not become ready'
-    acl=subprocess.check_output(['powershell.exe','-NoProfile','-Command',"(Get-Acl -LiteralPath '"+str(runtime.parent).replace("'","''")+"').Access | ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value }"],text=True);assert 'S-1-1-0' not in acl and 'S-1-5-32-545' not in acl,'Broad Windows access group found on private runtime parent';credentials=json.loads((runtime/'credentials.json').read_text());account=next(a for a in credentials['accounts'] if a['key']=='frontdesk');client.login(account);ids=sorted(j['id'] for j in client.call('/api/employee/jobs')['jobs']);assert ids
+    acl=subprocess.check_output(['powershell.exe','-NoProfile','-Command',"[System.IO.Directory]::GetAccessControl('"+str(runtime.parent).replace("'","''")+"').GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value }"],text=True);assert 'S-1-1-0' not in acl and 'S-1-5-32-545' not in acl,'Broad Windows access group found on private runtime parent';credentials=json.loads((runtime/'credentials.json').read_text());account=next(a for a in credentials['accounts'] if a['key']=='frontdesk');client.login(account);ids=sorted(j['id'] for j in client.call('/api/employee/jobs')['jobs']);assert ids
     if before is not None:assert before==ids,'Launcher restart changed persistent jobs'
     before=ids
    finally:
