@@ -2,3 +2,21 @@
 
 .mobile-brand-logo{display:inline-block;width:105px;height:64px;object-fit:contain;vertical-align:middle;margin-right:9px;}
 
+.owner-job-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.owner-job-actions > .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 44px;
+}
+
+@media (max-width: 34rem) {
+  .owner-job-actions > .btn { flex: 1 1 100%; }
+}
+

@@ -843,11 +843,44 @@ class Audit:
         expect(heading(page, self.customer['name'])).to_be_visible()
         expect(page).to_have_url(re.compile(rf'/owner\.html\?view=job&job={self.job}$'))
         self.settled(page)
+        actions = page.locator('.owner-job-actions')
+        repair = actions.get_by_role('link', name='Open employee work order', exact=True)
+        billing = actions.get_by_role('link', name='Invoices & Payments', exact=True)
+        expect(repair).to_have_attribute('href', f'/employee.html?job={self.job}')
+        expect(billing).to_have_attribute('href', f'/billing.html?workOrderId={self.job}')
+        billing.scroll_into_view_if_needed()
+        boxes = []
+        for link in (repair, billing):
+            expect(link).to_be_visible()
+            box = link.evaluate("""link => {
+                const rect = link.getBoundingClientRect();
+                return {count: link.getClientRects().length, left: rect.left, right: rect.right,
+                    top: rect.top, bottom: rect.bottom, width: document.documentElement.clientWidth,
+                    height: document.documentElement.clientHeight};
+            }""")
+            assert box['count'] == 1, f'{link.inner_text()} is split into {box["count"]} rectangles'
+            assert 0 <= box['left'] < box['right'] <= box['width'], (link.inner_text(), box)
+            assert 0 <= box['top'] < box['bottom'] <= box['height'], (link.inner_text(), box)
+            boxes.append(box)
+        first, second = boxes
+        assert (first['right'] <= second['left'] or second['right'] <= first['left']
+                or first['bottom'] <= second['top'] or second['bottom'] <= first['top']), boxes
         self.capture('owner-phone-job')
+        self.step('Verify the two owner work-order links are intact and separate at phone width')
         page.go_back(wait_until='domcontentloaded')
         expect(heading(page, 'Work Orders')).to_be_visible()
         page.go_forward(wait_until='domcontentloaded')
         expect(heading(page, self.customer['name'])).to_be_visible()
+        reference = heading(page, re.compile(r'^WO ')).inner_text()
+        billing.click()
+        expect(page).to_have_url(self.suite.base + f'/billing.html?workOrderId={self.job}')
+        expect(page.locator('#jobs')).to_have_value(str(self.job))
+        expect(page.locator('#jobinfo b').first).to_have_text(reference)
+        expect(page.locator('#jobinfo')).to_contain_text(self.customer['name'])
+        page.go_back(wait_until='domcontentloaded')
+        expect(heading(page, reference)).to_be_visible()
+        expect(billing).to_be_visible()
+        self.step('Open Billing for that exact work order and use browser Back to restore the owner job')
         page.locator('[data-owner-parent]').first.click()
         expect(heading(page, 'Work Orders')).to_be_visible()
         self.step('Owner phone: open a job from Work Orders and verify browser and visible return controls')

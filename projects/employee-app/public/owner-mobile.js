@@ -90,7 +90,10 @@ async function job() {
   const {workOrder:w} = await api('/api/work-orders/' + id);
   shell('WO ' + (w.ref_number || w.id), `<section class="card"><h2>${safe(w.customer_name)}</h2><p>${safe(w.unit_label)} · ${safe(w.stage)}</p><p>${safe(w.complaint)}</p><p class="muted">${safe(w.next_action || '')}</p>
     <p>Estimate ${money(w.estimate_total)} · Balance ${money(w.balance)}</p>
-    ${employeeMode ? `<a class="btn" href="/employee.html?job=${id}">Open employee work order</a>` : ''}<a class="btn" href="/billing.html?workOrderId=${id}">Invoices &amp; Payments</a></section>
+    <div class="owner-job-actions">
+      ${employeeMode ? `<a class="btn" href="/employee.html?job=${id}">Open employee work order</a>` : ''}
+      <a class="btn" href="/billing.html?workOrderId=${id}">Invoices &amp; Payments</a>
+    </div></section>
     <section class="card"><h2>Outstanding parts</h2>${w.parts.map(p => `<div class="line">${safe(p.item_ref || '')} ${safe(p.description)} · Qty ${p.qty_needed} <span class="tag">${safe(p.status)}</span></div><div class="muted">ETA: ${safe(p.offers?.[0]?.eta_text || 'Not available')}</div>`).join('') || '<p class="muted">No parts requested.</p>'}</section>
     <section class="card"><h2>Photos &amp; Updates</h2>${w.media.map(m => `<div class="line"><img loading="lazy" class="photo" src="/api/media/${Number(m.id)}" alt="${safe(m.caption || 'Work progress photo')}"><div>${safe(m.caption)} · ${m.customer_visible ? 'Customer-visible' : 'Internal'}</div></div>`).join('') || '<p class="muted">No photos yet.</p>'}</section>
     <section class="card" id="ownerAuthorizations"></section><section class="card" id="ownerCustomerAccess"></section>`);
