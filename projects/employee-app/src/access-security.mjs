@@ -64,16 +64,21 @@ export function createAccessSecurity({db, json, readBody, publicBaseUrl, session
   const cookie = (req, token = '', duration = sessionMs) => `${cookieName}=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${token ? Math.floor(duration / 1000) : 0}${secureRequest(req) ? '; Secure' : ''}`;
   const userView = user => ({id:user.id,username:user.username,displayName:user.display_name || user.username,role:user.role,active:!!user.active});
 
-  function sessionUser(req) {
+  function sessionContext(req) {
+    const absent = {user:null,sessionFingerprint:null};
     const token = safeCookie(req,cookieName);
-    if (!token) return null;
+    if (!token) return absent;
+    // User and continuity marker come from one active-session snapshot. The
+    // marker is never accepted as credentials or stored in browser storage.
     const row = db.prepare(`SELECT u.id,u.username,COALESCE(u.display_name,u.username) display_name,u.role,u.active,
-      s.expires_at,s.token_hash FROM sessions s JOIN users u ON u.id=s.user_id
+      s.expires_at,s.token_hash,s.access_id FROM sessions s JOIN users u ON u.id=s.user_id
       WHERE s.token_hash=? AND u.active=1`).get(tokenHash(token));
-    if (!row || !Number.isFinite(Date.parse(row.expires_at)) || Date.parse(row.expires_at) <= now()) return null;
-    const {expires_at,token_hash,...user} = row;
-    return user;
+    if (!row || !Number.isFinite(Date.parse(row.expires_at)) || Date.parse(row.expires_at) <= now()) return absent;
+    const {expires_at,token_hash,access_id,...user} = row;
+    const sessionFingerprint=crypto.createHmac('sha256',sessionSecret).update('employee-device-session:v1:'+access_id).digest('hex');
+    return {user,sessionFingerprint};
   }
+  function sessionUser(req) { return sessionContext(req).user; }
 
   // Only explicitly configured proxy deployments may trust forwarding headers.
   function source(req) {
@@ -212,6 +217,6 @@ export function createAccessSecurity({db, json, readBody, publicBaseUrl, session
       return false;
     } catch(error) { return send(res,error.status || 400,{error:String(error.message).slice(0,240)}); }
   }
-  return {middleware,routes,sessionUser,cookie,issueRecovery,redeemRecovery,source,throttled};
+  return {middleware,routes,sessionUser,sessionContext,cookie,issueRecovery,redeemRecovery,source,throttled};
 }
 

@@ -10,7 +10,9 @@ try {
     if (-not $node) { throw 'Install Node.js 22 for Windows first: https://nodejs.org/dist/latest-v22.x/ (choose the Windows .msi installer), then run this launcher again.' }
     $version = (& $node.Source -p 'process.versions.node').Trim().Split('.')
     if ([int]$version[0] -ne 22 -or [int]$version[1] -lt 16) { throw 'This test release requires Node.js 22.16 or newer within version22. Install Node22, close this window, and run again.' }
-    if ([System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq 18879 }) { throw 'Port18879 is already in use. If Owner Tracker is running, open http://127.0.0.1:18879/employee.html. Otherwise close the conflicting application before retrying.' }
+    $releaseVersion = & $node.Source '-p' 'require(process.argv[1]).version' (Join-Path $app 'package.json')
+    Write-Host ('Starting Owner Tracker Windows test update ' + $releaseVersion)
+    if ([System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq 18879 }) { throw ('This update ' + $releaseVersion + ' has NOT started because port18879 is already in use. Close the OLD Owner Tracker server window, then run this NEW launcher again. Do not delete your data folder. Opening the existing browser page will still use the old running server.') }
     if (-not (Test-Path (Join-Path $app 'scripts\setup-employee-test.mjs'))) { throw 'Extract the entire ZIP first. Keep windows, src, public, scripts and package-lock.json in their supplied folders.' }
     Set-Location $app
     if (-not (Test-Path 'node_modules\sharp\package.json')) {

@@ -192,5 +192,5 @@ async function mount(user) {
 }
 if(typeof document!=='undefined')login('Vehicle check-in',user=>mount(user).catch(error=>{document.querySelector('#mobile-app').innerHTML=`<main class="checkin-shell"><h1>Vehicle check-in</h1><p role="alert">${safe(error.message)}</p><a class="btn" href="/?view=workorders">Open repairs</a> <button class="btn" onclick="location.reload()">Retry</button></main>`;})).catch(error=>{document.querySelector('#mobile-app').textContent=error.message;});
 
-if(typeof window!=='undefined'){window.addEventListener('pagehide',()=>{document.querySelector('#mobile-app')?.replaceChildren();});window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});}
+if(typeof window!=='undefined'){window.addEventListener('pagehide',()=>{document.querySelector('#mobile-app')?.replaceChildren();});window.addEventListener('pageshow',event=>{if(event.persisted&&!document.documentElement.hasAttribute('data-employee-access-state'))location.reload();});}
 

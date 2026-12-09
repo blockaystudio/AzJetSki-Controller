@@ -25,12 +25,15 @@ with tempfile.TemporaryDirectory(prefix='ownertracker-delivered-package-') as te
    ready=False
    for _ in range(300):
     try:
-     with urllib.request.urlopen('http://127.0.0.1:18879/health',timeout=1) as response:ready=response.status==200
+     with urllib.request.urlopen('http://127.0.0.1:18879/health',timeout=1) as response:ready=response.status==200 and json.load(response).get('appVersion')==manifest['version']
      if ready:break
     except Exception:pass
     if process.poll() is not None:break
     time.sleep(.2)
    assert ready,'Extracted portable launcher did not start. '+logpath.read_text(errors='replace')[-2500:]
+   if attempt==0:
+    conflict=subprocess.run([str(system/'System32/WindowsPowerShell/v1.0/powershell.exe'),'-NoProfile','-ExecutionPolicy','Bypass','-File',str(app/'windows/Start-OwnerTracker.ps1'),'-NoBrowser'],cwd=app,env=environment,capture_output=True,text=True,timeout=15)
+    assert conflict.returncode!=0 and 'has NOT started' in conflict.stdout and 'Close the OLD Owner Tracker' in conflict.stdout,'An occupied port must clearly report that the update did not start'
    credentials=json.loads((runtime/'credentials.json').read_text());account=next(a for a in credentials['accounts'] if a['key']=='frontdesk')
    opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
    request=urllib.request.Request('http://127.0.0.1:18879/api/login',data=json.dumps({'username':account['username'],'password':account['password']}).encode(),headers={'Content-Type':'application/json','Origin':'http://127.0.0.1:18879'})

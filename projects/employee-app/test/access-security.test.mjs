@@ -123,3 +123,20 @@ test('local-only PIN sign-in uses the same failure throttle, and identity change
   });
 });
 
+
+
+test('device continuity marker is opaque, session-specific and absent after expiry or revocation',async()=>{
+ const f=fixture();
+ const cookieOf=login=>{const header=login.headers['set-cookie'];return (Array.isArray(header)?header[0]:header).split(';')[0];};
+ try{
+  const login=await f.call('/api/login',{username:'owner',password:'Owner-Password-2026'}),cookie=cookieOf(login),req=f.request({}, {headers:{cookie}}),context=f.access.sessionContext(req);
+  assert.ok(context.user.id===f.owner);assert.ok(/^[a-f0-9]{64}$/.test(context.sessionFingerprint),'Continuity marker must be opaque');
+  assert.ok(!Object.hasOwn(context.user,'access_id')&&!Object.hasOwn(context.user,'token_hash'));
+  const internal=f.db.prepare('SELECT access_id,token_hash FROM sessions').get();assert.ok(![internal.access_id,internal.token_hash,decodeURIComponent(cookie.split('=')[1])].includes(context.sessionFingerprint),'Continuity marker must not expose or equal authentication material');
+  const another=await f.call('/api/login',{username:'owner',password:'Owner-Password-2026'}),secondReq=f.request({}, {headers:{cookie:cookieOf(another)}});
+  assert.ok(f.access.sessionContext(secondReq).sessionFingerprint!==context.sessionFingerprint,'Each password-authenticated session needs a different continuity marker');
+  assert.ok(f.access.sessionContext(req).sessionFingerprint===context.sessionFingerprint,'Session continuity must be stable within one session');
+  f.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(internal.token_hash);assert.deepEqual(f.access.sessionContext(req),{user:null,sessionFingerprint:null});
+  f.advance(13*3600_000);assert.deepEqual(f.access.sessionContext(secondReq),{user:null,sessionFingerprint:null});
+ }finally{f.db.close();}
+});

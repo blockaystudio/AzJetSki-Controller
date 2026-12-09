@@ -41,6 +41,9 @@ jobs:
           python -m pip install playwright==1.62.0
           python -m playwright install chromium
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg --version=7.1.1 -y --no-progress; if ($LASTEXITCODE) { throw 'Synthetic video fixture tool installation failed' } }
+      - name: Windows restored-profile access recovery and private customer handoff
+        if: ${{ !cancelled() && steps.windows_tools.outcome == 'success' }}
+        run: python test/windows-device-access.py --node node --previous-guard test/fixtures/employee-device-guard.before-update3.js
       - name: Windows tabs, new diagnostic policy, arrival and QC media
         if: ${{ !cancelled() && steps.windows_tools.outcome == 'success' }}
         run: python test/windows-shop-workflow.py --node node

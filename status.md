@@ -1,3 +1,13 @@
+# Active Windows access-guard correction
+
+Owner reports blank tabs and “Employee access protected” after installing the previous Windows package. Source review found a reproducible stale signing-tab lock: the old guard broadcasts a permanent lock before validating any signing capability; it can remove staff roots even while staff API/session remain valid. Separate bfcache handlers also race against a removed employee-app root. Sol Ultra review and independent Windows regression implementation completed; no Linux execution used.
+
+Current local changes (not yet published/verified): shared guard verifies authoritative opaque session continuity before accepting a cross-tab lock/auth signal, preserves strict real handoff/account-change locking, retires scrubbed page documents, single history reload owner, stable recovery/retry; server /api/me.employeeAccess adds only opaque HMAC fingerprint + kiosk bit; active user/marker null in kiosk; employee entry has independent guard/recovery; no credentials/raw session IDs disclosed; build3 label and clearer refusal to start over old running server. New Windows tests exercise previous source symptom + persistent profiles/Back/failed check/privacy. Source remains on blockaystudio/AzJetSki-Controller test/windows-employee-app. Preserve all private runtime and original Windows-Server.
+
+Next: read-only review, publish, run Windows native suite + new regressions + old tab/media/E2E/portable-package checks to green, build Windows update3, upload verified ZIP to jetskiarizona@gmail.com Drive and provide its link. Live data/providers/cutover remain excluded.
+
+---
+
 # Owner Tracker Windows test release
 
 Updated December 8, 2026 (Pacific).
@@ -23,3 +33,7 @@ Stop old server console. Extract all files to a NEW local folder; double-click S
 Synthetic test release only. Live messaging, payments, purchases, Google Calendar OAuth/sync and DocuSign sending remain disabled/unverified for this release. Real office-PC, iPhone/tablet camera/HEIC/rotation/backgrounding and trusted HTTPS/multi-device acceptance remain necessary. Owner must still confirm whether tank/lake prices replace/add to diagnostic140 and which fees remain payable on authorized repair; automatic combined pricing is intentionally absent. No production data migration or cutover performed.
 
 Release acceptance is Windows-specific. The inherited legacy Linux workflow triggered on the first import, then this branch was explicitly excluded. Those results are not Windows evidence. See docs/handoffs/windows_employee_test.md and projects/employee-app/docs/WINDOWS_UPDATE.md. Future implementation should extend this tested source, preserve data/approvals, run Windows checks and keep private files outside Git.
+
+
+## Google Drive download copy
+At owner request, verified Windows ZIP uploaded to jetskiarizona@gmail.com My Drive: https://drive.google.com/file/d/1fKqD4XCXOorHLMCUM93jvyjrC2msgeu_/view?usp=drivesdk . File56678925bytes; Drive MD5 matches local784a8a27ce7bd2a43fe95b2af1581661 and published Windows build SHA25615d93408cab0383f8bd25119b4939b6c3c19cee162d3d978b086743fc03424bc. No public sharing added. Use this Drive link for user downloads because earlier GitHub/chat file links did not open.

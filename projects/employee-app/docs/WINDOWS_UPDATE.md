@@ -1,3 +1,11 @@
+# Update 3: restored-window access recovery
+
+This update corrects stale customer-signing tabs broadcasting a permanent staff lock without a new handoff. Incoming browser signals now hide the view immediately and check the current authenticated server session before restoring it or securely clearing it. A fresh password login gets a new opaque continuity marker; the marker cannot authenticate requests and is never broadcast or persisted to browser storage. Genuine handoff, expired/revoked sessions and account changes still clear staff records and require a password.
+
+The shared guard owns reopening scrubbed browser-history pages. A restored page cannot reveal a removed app root or race a second initialization. Temporary access-check failures provide Retry; failed staff modules provide Reload. The server and employee entry include a software-build label, and the launcher explicitly refuses to claim that an update started while an older server still occupies port18879. Close the old server before starting this new folder.
+
+Verification for this update includes actual Windows Chromium/Edge reused-profile tests, reproduction of the previous guard symptom against a valid session, stale/expired signing tabs, delayed browser signals, interruption/retry, history restoration, real private handoff and retained account-scoped drafts. These checks and the full Windows suite must pass before release; do not infer success from this description. The new Windows ZIP will be delivered through the shop Google Drive, after checksum verification.
+
 # Windows shop workflow testing update
 
 Use the portable Windows x64 build produced by the Windows verification workflow. Extract the entire ZIP to a new ordinary local folder and double-click START-OWNER-TRACKER.cmd. It bundles Node22.23.4 and Windows npm dependencies. Do not run from inside the ZIP or a cloud-synced folder. Close the previous Owner Tracker server console first; the launcher refuses a second listener on port18879. Your existing generated runtime under LOCALAPPDATA/OwnerTrackerEmployeeTest/runtime is reused, not replaced. Private credentials remain accessible through windows/Open-Test-Logins.cmd. New installations receive fresh synthetic data and random passwords. No production data is bundled.
