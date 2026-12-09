@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   regressions:
+    if: github.ref != 'refs/heads/test/windows-employee-app'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

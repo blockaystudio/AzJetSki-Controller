@@ -1,0 +1,119 @@
+name: Windows employee app verification
+on:
+  push:
+    branches: [test/windows-employee-app]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: 1
+    defaults:
+      run:
+        working-directory: projects/employee-app
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.4'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned Windows dependencies
+        run: npm ci
+      - name: Windows JavaScript and PowerShell syntax
+        run: |
+          Get-ChildItem src,public,scripts,test -Recurse -File | Where-Object { $_.Extension -in '.js','.mjs' } | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE) { throw "Syntax failed: $($_.Name)" } }
+          Get-ChildItem windows -Filter '*.ps1' | ForEach-Object { $tokens=$null; $errors=$null; [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors) | Out-Null; if ($errors.Count) { throw ($errors | Out-String) } }
+      - name: Windows module regressions
+        run: |
+          node test/run-suite.mjs --units-only
+          if ($LASTEXITCODE) { throw "Windows native module regressions failed" }
+      - name: Install Windows browser and synthetic video fixture tools
+        id: windows_tools
+        if: ${{ !cancelled() }}
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install chromium
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg --version=7.1.1 -y --no-progress; if ($LASTEXITCODE) { throw 'Synthetic video fixture tool installation failed' } }
+      - name: Windows tabs, new diagnostic policy, arrival and QC media
+        if: ${{ !cancelled() && steps.windows_tools.outcome == 'success' }}
+        run: python test/windows-shop-workflow.py --node node
+      - name: Full persistent employee journey on Windows
+        if: ${{ !cancelled() && steps.windows_tools.outcome == 'success' }}
+        run: python test/employee-e2e.py --node node
+      - name: Build portable Windows package
+        run: python scripts/package-windows-employee.py --node-directory (Split-Path (Get-Command node.exe).Source -Parent) --output "$env:RUNNER_TEMP\OwnerTracker-Windows-Test.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OwnerTracker-Windows-Test
+          path: |
+            ${{ runner.temp }}/OwnerTracker-Windows-Test.zip
+            ${{ runner.temp }}/OwnerTracker-Windows-Test.zip.sha256
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Windows-test-evidence
+          path: |
+            projects/employee-app/docs/windows-verification.json
+            projects/employee-app/docs/screenshots/windows-*.png
+          retention-days: 30
+
+  release:
+    name: Publish tested Windows download
+    needs: windows
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: OwnerTracker-Windows-Test
+          path: release-download
+      - name: Publish test package and checksum
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const crypto = require('crypto');
+            const path = require('path');
+            const directory = path.join(process.env.GITHUB_WORKSPACE, 'release-download');
+            const filename = 'OwnerTracker-Windows-Test.zip';
+            const bytes = fs.readFileSync(path.join(directory, filename));
+            const digest = crypto.createHash('sha256').update(bytes).digest('hex');
+            const expected = fs.readFileSync(path.join(directory, filename + '.sha256'), 'utf8').trim().split(/\s+/)[0];
+            if (digest !== expected) throw Error('Windows download checksum mismatch');
+            const tag = 'employee-windows-test-' + context.runId;
+            const body = [
+              'Windows x64 synthetic test release. Built only after Windows module, Chromium/Edge, persistent workflow, media, backup/restore and PowerShell launcher checks pass.',
+              '',
+              'Stop the old server console. Extract ALL files from OwnerTracker-Windows-Test.zip to a new folder. Double-click START-OWNER-TRACKER.cmd. Portable Node22 and Windows dependencies are included.',
+              '',
+              'Open http://127.0.0.1:18879/employee.html. Private logins: windows/Open-Test-Logins.cmd. Existing test data under LOCALAPPDATA/OwnerTrackerEmployeeTest/runtime is preserved and backed up before restart.',
+              '',
+              'TEST ONLY: fictional data; live messaging, payments, purchasing and DocuSign sending disabled. No private data or credentials bundled. Phone/network camera use requires the separately planned HTTPS setup; physical shop PC and phone acceptance remain required.',
+              '',
+              'Diagnostic/test fee combination remains a policy decision; test selection fills a quote line and does not automatically add or collect a fee.',
+              '',
+              'Source: ' + context.sha,
+              'Windows verification: https://github.com/' + context.repo.owner + '/' + context.repo.repo + '/actions/runs/' + context.runId,
+              'ZIP SHA-256: ' + digest
+            ].join('\n');
+            let release;
+            try { release = (await github.rest.repos.getReleaseByTag({...context.repo, tag})).data; }
+            catch (error) {
+              if (error.status !== 404) throw error;
+              release = (await github.rest.repos.createRelease({...context.repo, tag_name:tag, target_commitish:context.sha, name:'Owner Tracker Windows test update', body, prerelease:true})).data;
+            }
+            for (const name of [filename, filename + '.sha256']) {
+              const data = fs.readFileSync(path.join(directory, name));
+              const existing = release.assets.find(asset => asset.name === name);
+              if (existing) continue;
+              await github.rest.repos.uploadReleaseAsset({...context.repo, release_id:release.id, name, data, headers:{'content-type': name.endsWith('.zip') ? 'application/zip' : 'text/plain', 'content-length':data.length}});
+            }
+            core.notice('Windows test download: ' + release.html_url);

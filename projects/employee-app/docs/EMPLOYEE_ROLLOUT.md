@@ -1,0 +1,45 @@
+# Controlled rollout and operating handoff
+
+Production remains unchanged. In an independently prepared production configuration, `EMPLOYEE_APP_ENABLED=false` disables the employee routes/UI while preserving existing records. `EMPLOYEE_TEST_MODE` is a separate explicit flag; never change a synthetic runtime into production by flipping it off. The dedicated test launcher requires both flags to stay true; stop its Node process to disable the test app while preserving its files. Keep the existing Owner Tracker process and paper workflow available. Signed evidence remains in SQLite plus private uploads and must survive code rollback.
+
+## Pilot and release gates
+
+First train one front-desk employee and one technician using separate named test accounts, with a tablet for the customer handoff. Perform the full workflow: returning customer/two machines → correct machine and complaint → custody/photos → document review/signature/receipt → assignment → findings/parts request → revised supplemental approval → authorized repair → QC → payment check → identified pickup. Record Phoenix local times, intake duration excluding photography/reading, upload attempts/success, authorizations missing or changed, conflicts/retries, support incidents and staff feedback. The returning-intake target is two minutes; measure it without claiming success from automation.
+
+Proceed to a limited live pilot only when all of these are evidenced:
+
+- No unresolved critical security or data-loss defects; server-side role, signing-session, spending, release, upload and environment-isolation tests pass.
+- Database plus media/signature backup has been restored into a different private location and retrieved evidence matches hashes; the independent backup key/recovery copy is available to the owner.
+- Every pilot signature PDF/exact snapshot and uploaded photo is retrievable by an authorized employee; pending/failed operations are visibly resolved.
+- Front desk and technician complete the workflow without a developer, including declined work, supplemental approval, QC exception and unpaid pickup rejection.
+- Real Windows/tablet/iPhone/Android checks cover rotation, camera/gallery, HEIC fallback/conversion, screen lock, refresh, cookie expiry, Wi-Fi loss and shared-tablet handoff. Emulation alone does not close these checks.
+- Owner-approved exact policy wording and scope/fee/cap presentation are verified. The diagnostic offer is **“Free Diagnostic with authorized repair.”** Missing policy text is flagged for owner review; do not invent charges or blanket authorization.
+
+Expand gradually after reviewing the measured pilot log: one desk/one tech, then remaining technicians, then remaining desk users. Keep one authoritative work order per machine/intake, use the existing reference for reconciliation, and attribute every correction to a named employee. Reconcile paper records and queued uploads each day before broadening access.
+
+## Production preparation, without cutover
+
+1. Provision a separate dedicated production Windows/Linux service account, stable LAN host, storage capacity, protected SQLite/uploads/backup paths, new keys, and named production credentials. Use approved private-network HTTPS/VPN access, trusted certificates and the tested firewall configuration. Do not expose SQLite or the loopback backend directly to the internet. Privileged access needs the stronger-authentication policy agreed with the owner.
+2. Take and verify an encrypted backup of the authoritative existing shop runtime, including originals, display copies and signed documents. Copy only that approved snapshot into an isolated migration rehearsal environment; no real-data copy is authorized by this test delivery. Preserve the untouched source and record source revision, schema version, counts and checksum manifest.
+3. Rehearse additive schema migrations against that approved copy using the release's normal database initialization. Check customer/vehicle/work-order links, finance/payment history, assignment permissions, custody counts, retained authorizations and attachments. Run the regression suite and restore rehearsal. Resolve any existing corruption before deployment.
+4. Prepare a release package from the pinned lockfile, record source revision and package checksum, and retain the previous package separately. Run health/login/role checks and schedule backups/restore drills. Confirm storage budgets, the owner responsible for backup failure review, and a protected recovery copy of configuration/keys. Verify current signatures and photos remain retrievable after restarting and after a code rollback rehearsal. Keep live messaging, payments, purchasing, calendar synchronization and provider signing disabled pending their separate authorization and verified adapters.
+5. Obtain separate approval for live customer messaging, payments, purchasing, real-data migration and production cutover. Approval must refer to the tested release/configuration and reviewed policy wording; successful builds are not deployment evidence.
+
+The existing database remains authoritative. Do not run synthetic setup against it, share test secret files, or turn fixture approvals into customer authorization. Test routes require both flags and test environment guards; production enablement needs an independently prepared configuration.
+
+## Rollback, incident and recovery
+
+For a production employee-app incident, disable `EMPLOYEE_APP_ENABLED`, restart the service and return staff to the established process. For the generated test environment, stop its launcher instead; its two test flags must remain explicit to restart safely. Preserve the database/uploads and incident evidence, revoke compromised sessions or disable the affected account, and tell staff which accepted actions remain recorded. Do not delete or silently edit signed records. Do not infer that a message was delivered or a payment accepted from a queued state.
+
+A **code rollback** restores the previous application package/configuration while keeping the current authoritative database and media intact. Additive tables/columns remain in place; do not run destructive down migrations. Rehearse previous-version readability before approving a release. An old package may not display newer employee records; keep the new-version archive/export tools available for evidence retrieval.
+
+A **data restore** is a separate recovery operation, not normal rollback: stop Node, backup workers and any desktop bridge; preserve a backup of the current failed state; verify the selected backup's checksums/authentication and restore database + uploads together using the documented full-backup APIs with exact production paths. Keep original keys and credentials separate and protected. After restore, compare last accepted events, reconcile post-backup work orders, signatures, photos, payments and supplier confirmations against paper/provider records, revoke old sessions, and validate records with the owner before reopening. Never restore an old snapshot over ongoing shop work merely to downgrade code.
+
+Retain immutable authorization/audit evidence according to an owner-approved schedule and applicable record obligations. Customer corrections should create attributed superseding records; accidental photo attachment corrections must be audited. Deletion requests require review of linked financial/signed evidence and backup retention; do not promise complete erasure while protected backups still exist. Restrict original-photo access and keep public/customer-facing copies free of unnecessary GPS metadata. Avoid logging customers, document bodies or signature images.
+
+## Decisions and cost assumptions
+
+No new paid hosting service was purchased for this test build. A private LAN deployment uses the existing server, browsers and free Node/Caddy software. Budget assumptions for that pilot are $0/month incremental software/cloud, existing electricity/network, and existing backup storage; optional new encrypted backup disk is approximately $75–150 one-time and requires a purchase decision. The managed preview uses the owner's existing Sites/workspace access and is subject to its usage limits and suspension; this is not an always-on production hosting quote. Existing server maintenance, staff training/support, certificate trust setup, hardware replacement and optional authorized provider subscriptions are additional costs, not included or activated. Public hosting/VPN/DNS changes require a reviewed access plan; do not add a paid tunnel implicitly.
+
+Owner decisions actually needed before production: exact customer authorization/warranty/customer-supplied-parts wording; named role assignments and privileged-authentication policy; production host/device/network access; evidence retention and independent recovery-key custodian; measured pilot acceptance; and separate authorization for any live providers, purchasing, payment or cutover. Physical-device results, trusted certificates and source-data migration rehearsal remain blockers until performed on the shop's approved environment.
+

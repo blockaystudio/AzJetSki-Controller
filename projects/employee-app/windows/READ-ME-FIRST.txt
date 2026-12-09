@@ -1,0 +1,41 @@
+OWNER TRACKER - WINDOWS x64 TEST UPDATE
+
+1. Stop the old Owner Tracker server by closing its server console.
+2. Extract ALL files from the new ZIP into a NEW local folder. Do not run inside
+   the ZIP. Do not overwrite an old folder while its server is running.
+3. Double-click START-OWNER-TRACKER.cmd in the extracted top folder.
+   Portable Node22 and Windows dependencies are included; installation and
+   administrator permissions are not required. The server console stays open.
+4. Open http://127.0.0.1:18879/employee.html on this computer.
+5. Open windows/Open-Test-Logins.cmd for your privately generated passwords.
+   Sign in as frontdesk-test or tech-test. Use separate browser profiles for
+   both roles. Existing private credentials remain unchanged on update.
+
+Existing test records, photos and signatures remain in:
+%LOCALAPPDATA%\OwnerTrackerEmployeeTest\runtime
+The launcher creates an encrypted backup before opening an existing runtime.
+Do not delete this folder. It is separate from the downloaded application.
+A first installation creates fictional data and fresh private passwords.
+
+Keep the server console open while testing. Closing the browser does not stop
+the server. Closing the server console stops local access. If port18879 is in
+use, open the address above or stop the old server before running the update.
+
+This is a Windows x64 application served to your browser, with a click-to-start
+launcher. It is not a signed native EXE installer. Windows hosted-runner
+verification and remaining physical-device checks are documented in
+docs/WINDOWS_UPDATE.md and the linked GitHub Actions run.
+
+TEST APP - NOT LIVE must remain visible. Use fictional customers only.
+Live messages, card charging, purchasing and DocuSign sends are disabled.
+Private shop data, OAuth secrets and credentials are never bundled.
+Direct camera capture requires browser permission on HTTPS or localhost.
+This local-only package does not enable phone access over office Wi-Fi; that
+requires the separately planned HTTPS server setup. Real phone camera testing
+is still required before shop rollout.
+
+If Windows blocks downloaded scripts, review the files before allowing them.
+The launcher uses a process-only PowerShell execution policy; it does not
+change the computer's permanent execution policy. Errors remain visible in
+the console. Preserve any startup message; never reset the data folder to
+troubleshoot an error.

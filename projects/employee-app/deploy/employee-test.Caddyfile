@@ -1,0 +1,18 @@
+# Run on the same private host as Node; never forward the Node backend port.
+# Set EMPLOYEE_TEST_HOST to this computer's private LAN IP, or a router-resolved
+# employee.test hostname. Trust only this test CA on the pilot devices.
+{
+    auto_https disable_redirects
+}
+https://{$EMPLOYEE_TEST_HOST:employee.test} {
+    tls internal
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:{$EMPLOYEE_TEST_PORT:18879}
+    header {
+        -Server
+        Cache-Control "no-store"
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+    }
+}
+
