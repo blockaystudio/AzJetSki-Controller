@@ -2,6 +2,7 @@ name: Verify OwnerTracker
 
 on:
   push:
+    branches-ignore: [test/windows-employee-app]
   pull_request:
   workflow_dispatch:
 
@@ -10,7 +11,6 @@ permissions:
 
 jobs:
   regressions:
-    if: github.ref != 'refs/heads/test/windows-employee-app'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

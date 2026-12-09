@@ -124,7 +124,8 @@ export function assertEmployeeReadyGate(db,id,{authorizationSummary=employeeAuth
   if(!['repair_complete','ready'].includes(s.progress)&&wo.stage!=='Quality Check'&&wo.stage!=='Ready')fail(409,'Mark repair complete before Ready');
   const qc=latestQc(db,id);
   if(!qc?.usable)fail(409,'Ready requires current passed QC or a documented manager-approved QC exception');
-  if(db.prepare("SELECT id FROM employee_labor_sessions WHERE work_order_id=? AND status='running'").get(id))fail(409,'Finish or pause active labor before Ready');
+  // Legacy time records are retained for audit. Job timers are no longer part of
+  // the quoted-hours workflow and must not leave a valid, QC-passed job stuck.
   return true;
 }
 

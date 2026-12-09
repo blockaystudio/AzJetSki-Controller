@@ -133,3 +133,11 @@ test('only intentional desk previews enter sandbox outbox; real destinations and
   const ordinary=fixture(t);assert.equal((await post(ordinary,'communications',{...body,requestKey:key()},ordinary.desk)).status,503);
 });
 
+
+
+test('retained historical running timer cannot strand a QC-passed job after time controls were removed',async t=>{
+ const f=fixture(t);await f.authorize();await patch(f,'repair_complete');assert.equal((await post(f,'qc',{checklist,results:'Synthetic authorized work verified'})).status,200);
+ f.db.prepare("INSERT INTO employee_labor_sessions(work_order_id,actor_id,mode,status,started_at,active_since,updated_at) VALUES(1,?,'repair','running',?,?,?)").run(f.tech.id,'2026-11-13T09:00:00Z','2026-11-13T09:00:00Z','2026-11-13T09:00:00Z');
+ const retained=f.db.prepare('SELECT * FROM employee_labor_sessions WHERE work_order_id=1').get();assert.doesNotThrow(()=>assertEmployeeReadyGate(f.db,1));assert.deepEqual(f.db.prepare('SELECT * FROM employee_labor_sessions WHERE id=?').get(retained.id),retained);
+ f.db.prepare('UPDATE work_orders SET estimate_total=200 WHERE id=1').run();assert.throws(()=>assertEmployeeReadyGate(f.db,1),/authorization|spending cap/i);
+});

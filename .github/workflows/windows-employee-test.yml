@@ -2,6 +2,7 @@ name: Windows employee app verification
 on:
   push:
     branches: [test/windows-employee-app]
+    paths: ['projects/employee-app/**', '.github/workflows/windows-employee-test.yml']
   workflow_dispatch:
 permissions:
   contents: read
