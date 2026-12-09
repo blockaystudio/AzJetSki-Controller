@@ -3,6 +3,7 @@ import './employee-device-guard.js';
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const id=Number(new URLSearchParams(location.search).get('checkin'));
 const labels={vin:'1. VIN identity photo',hours:'2. Hours-meter photo and reading',walkaround:'3. Walk-around video'};
+const remainingSteps={vin:'Take the VIN photo.',hours:'Take the hours-meter photo and enter the reading.',walkaround:'Record the walk-around video.'};
 let user,checkin,db,closed=false;const pending=new Map();
 const status=(s,bad=false)=>{const el=document.querySelector('#arrival-status');if(el){el.textContent=s;el.style.color=bad?'#ff9d9d':'';}};
 async function api(p,method='GET',body){const res=await fetch(p,{method,credentials:'same-origin',headers:{'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const data=await res.json().catch(()=>({}));if(!res.ok)throw Error(data.error||`Request failed (${res.status})`);return data;}
@@ -34,6 +35,18 @@ async function refresh() {
   host.querySelector(`[data-pending="${kind}"]`).textContent = pending.has(kind)
    ? 'Queued privately on this device — NOT accepted by server. Save/retry below.' : '';
  }
+ const required = result.required;
+ const missing = required.filter(kind => !result.evidence.some(record => record.kind === kind));
+ host.querySelector('[data-evidence-ready]').hidden = closed || pending.size > 0 || missing.length > 0;
+ if (closed) {
+  status('This completed check-in is read-only. Review the saved items below.');
+ } else if (pending.size) {
+  status('Evidence is queued on this device. Select Save / retry on each queued item to save it to the server.');
+ } else if (missing.length) {
+  status(`${required.length - missing.length} of ${required.length} items recorded. ${missing.map(kind => remainingSteps[kind]).join(' ')} If an item is unavailable, record an exception.`);
+ } else {
+  status('All required evidence or exceptions are recorded. Return to condition check-in to review the saved draft and complete it.');
+ }
 }
 async function submit(kind,form,skip=false){
  if(closed)throw Error('This condition check-in is completed and cannot be changed.');let item=pending.get(kind);
@@ -41,7 +54,7 @@ async function submit(kind,form,skip=false){
  if(!item)throw Error('Take/select the evidence first.');
  if(kind==='hours'&&!skip){const reading=form.elements.hoursReading.value;if(reading===''||!Number.isFinite(Number(reading))||Number(reading)<0)throw Error('Enter the meter reading shown in the photo, or record an exception.');item={...item,hoursReading:reading};pending.set(kind,item);await queue('readwrite',s=>s.put(item,localKey(kind)));}
  status('Uploading. Evidence is not saved until the server confirms acceptance…');
- const result=await api(`/api/employee/arrival-evidence/checkins/${id}`,'POST',item);if(!result.id)throw Error('The server did not confirm an evidence record. Keep the queued original and retry.');await queue('readwrite',s=>s.delete(localKey(kind)));pending.delete(kind);await refresh();status('Evidence accepted by the server. Return to check-in, reload its saved draft and review before completing.');
+ const result=await api(`/api/employee/arrival-evidence/checkins/${id}`,'POST',item);if(!result.id)throw Error('The server did not confirm an evidence record. Keep the queued original and retry.');await queue('readwrite',s=>s.delete(localKey(kind)));pending.delete(kind);await refresh();
 }
 function evidenceStep(kind, label) {
  const video = kind === 'walkaround';
@@ -85,17 +98,17 @@ async function start(){
   <a class="btn" data-shop-parent href="/vehicle-checkin.html?workOrderId=${Number(checkin.work_order_id)}">Return to condition check-in</a>
  </div>
  ${Object.entries(labels).map(([kind,label]) => evidenceStep(kind,label)).join('')}
- <p>Review the saved items, return to condition check-in and complete the required customer signatures before work begins.</p>`;
+ <p data-evidence-ready hidden><a class="btn primary" href="/vehicle-checkin.html?workOrderId=${Number(checkin.work_order_id)}">Continue to condition check-in</a></p>`;
  window.dispatchEvent(new Event('shop-route-change'));
  for(const kind of Object.keys(labels)){
   const item=await queue('readonly',s=>s.get(localKey(kind)));if(item)pending.set(kind,item);
   const form=document.querySelector(`[data-form="${kind}"]`);if(kind==='hours'&&item?.hoursReading)form.elements.hoursReading.value=item.hoursReading;
   const run=async action=>{for(const button of form.querySelectorAll('button'))button.disabled=true;try{await action();}catch(error){status(error.message+' Queued work remains on this device; keep the original.',true);}finally{for(const button of form.querySelectorAll('button'))button.disabled=closed;}};
   form.onsubmit=e=>{e.preventDefault();run(()=>submit(kind,form));};form.querySelector('[data-skip]').onclick=()=>run(()=>submit(kind,form,true));
-  form.elements.file.onchange=()=>run(async()=>{const file=form.elements.file.files[0];if(!file)return;if(file.size>(kind==='walkaround'?25000000:12000000))throw Error('File exceeds the limit. Keep the original and select a shorter/smaller supported file.');if(pending.has(kind)&&!confirm('Replace the queued item? The original on your device will not be deleted.'))return;const dataBase64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File could not be read'));reader.readAsDataURL(file);});const item={kind,requestKey:crypto.randomUUID(),filename:file.name,mimeType:file.type,dataBase64,...(kind==='hours'?{hoursReading:form.elements.hoursReading.value}:{})};pending.set(kind,item);await queue('readwrite',s=>s.put(item,localKey(kind)));await refresh();status('Queued on this device, not yet saved to the server. Click Save / retry.');});
+  form.elements.file.onchange=()=>run(async()=>{const file=form.elements.file.files[0];if(!file)return;if(file.size>(kind==='walkaround'?25000000:12000000))throw Error('File exceeds the limit. Keep the original and select a shorter/smaller supported file.');if(pending.has(kind)&&!confirm('Replace the queued item? The original on your device will not be deleted.'))return;const dataBase64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('File could not be read'));reader.readAsDataURL(file);});const item={kind,requestKey:crypto.randomUUID(),filename:file.name,mimeType:file.type,dataBase64,...(kind==='hours'?{hoursReading:form.elements.hoursReading.value}:{})};pending.set(kind,item);await queue('readwrite',s=>s.put(item,localKey(kind)));await refresh();});
  }
  for(const kind of Object.keys(labels))attachCameraCapture(document.querySelector(`[data-form="${kind}"]`).elements.file,{videoMode:kind==='walkaround'});
- await refresh();status(closed ? 'This completed check-in is read-only. Review the saved items below.' : 'Save the VIN photo, meter reading and walk-around before completing the condition check-in.');
+ await refresh();
 }
 start().catch(error=>status(error.message,true));
 

@@ -130,6 +130,7 @@ class Observation:
         self.external_requests = []
         self.expected = set()
         self.expected_failures = set()
+        self.expected_startup_error = None
         self.expected_seen = set()
 
     def allow(self, path, *statuses):
@@ -152,6 +153,10 @@ class Observation:
         if event.text.startswith('Failed to load resource'):
             return
         if '/favicon' in event.location.get('url', ''):
+            return
+        if event.text == self.expected_startup_error:
+            self.expected_startup_error = None
+            self.expected_seen.add(('/app.js', 'injected module startup diagnostic'))
             return
         self.script_errors.append(event.text)
 
@@ -407,9 +412,13 @@ class Audit:
     def desk_navigation(self, page):
         self.login(page)
         primary = ['Shop desktop', 'Sales / POS', 'Calendar', 'Check in', 'Jobs']
+        desktop_employee = page.locator('#shop-desktop-identity')
+        signed_in = f'Signed in as {self.suite.owner_account["displayName"]}'
         self.primary(page, primary)
         choose_destination(page, '/desktop.html')
         expect(page.get_by_role('link', name='Open Sales / POS', exact=True)).to_be_visible()
+        expect(desktop_employee).to_be_visible()
+        expect(desktop_employee).to_have_text(signed_in)
         self.primary(page, primary)
         self.capture('desktop-launcher' if page.viewport_size['width'] > 400 else 'phone-launcher')
         self.step('Open Shop desktop from global navigation')
@@ -450,6 +459,8 @@ class Audit:
         page.go_back(wait_until='domcontentloaded')
         expect(page.get_by_role('link', name='Open Calendar', exact=True)).to_be_visible()
         expect(page).to_have_url(self.suite.base + '/desktop.html')
+        expect(desktop_employee).to_be_visible()
+        expect(desktop_employee).to_have_text(signed_in)
         self.primary(page, primary)
         page.go_forward(wait_until='domcontentloaded')
         expect(page).to_have_url(retail_url)
@@ -687,6 +698,7 @@ class Audit:
         details.locator('[name=notes]').fill('Fictional unit photo exercise; accessory shown is the winch fairlead.')
         details.get_by_role('button', name='Review intake', exact=True).click()
         expect(heading(page, '4. Confirm intake')).to_be_visible()
+        expect(page.locator('#employee-status')).not_to_contain_text('Describe the specific work')
         self.capture('frontdesk-intake')
         with response_for(page, '/api/pos/work-orders', 'POST') as created:
             page.locator('#intake-save').click()
@@ -722,8 +734,13 @@ class Audit:
         expect(page.locator('[data-pending=vin]')).to_contain_text('NOT accepted')
         vin.get_by_role('button', name='Save / retry photo', exact=True).click()
         expect(page.locator('[data-saved=vin]')).to_contain_text('Saved by server')
+        arrival_status = page.locator('#arrival-status')
+        expect(arrival_status).to_contain_text(re.compile(r'hours|meter', re.I))
+        expect(arrival_status).to_contain_text(re.compile(r'walk-around', re.I))
+        for missing in ('hours', 'walkaround'):
+            expect(page.locator(f'[data-saved="{missing}"]')).to_contain_text('Required evidence not saved yet')
         self.capture('arrival-evidence')
-        self.step('Save a condition draft, queue a fictional VIN photo, and verify server acceptance')
+        self.step('Save the fictional VIN photo and check that the meter and walk-around remain outstanding')
         page.go_back(wait_until='domcontentloaded')
         expect(condition.locator('[name=conditionNotes]')).to_have_value('Fictional left-side scuff documented before service.')
         self.settled(page)
@@ -1174,7 +1191,7 @@ class Audit:
         expect(heading(page, '4. Review & check in')).to_be_visible()
         expect(review).to_contain_text(re.compile(r'\$140(?:\.00)?'))
         expect(review).to_contain_text(re.compile(r'waiv\w*.*authoriz', re.I))
-        review.locator('[data-back=3]').click()
+        review.locator('[data-back="3"]').click()
         expect(policy).to_have_value('diagnostic')
         policy.select_option('specific_work')
         requested = 'Fit the fictional customer-supplied seat latch without inspecting other systems.'
@@ -1403,21 +1420,38 @@ class Audit:
 
     def load_recovery(self, page):
         self.login(page)
-        self.observation.allow_failure('/app.js')
+        app_path = '/app.js'
+        message = (
+            'Owner Tracker interface startup failed TypeError: '
+            'Failed to fetch dynamically imported module: ' + self.suite.base + app_path
+        )
+
         def interrupt(route):
+            self.observation.allow_failure(app_path)
+            self.observation.expected_startup_error = message
             route.abort('failed')
-        page.route('**/app.js', interrupt)
+
+        matcher = '**' + app_path
+        page.route(matcher, interrupt)
+        recovery = page.locator('#startup-message')
         try:
-            choose_destination(page, '/', view='payments')
-            recovery = page.get_by_text(re.compile(r'could not (?:finish loading|load)', re.I))
-            expect(recovery.filter(visible=True).first).to_be_visible()
+            with page.expect_event('console', predicate=lambda event: event.type == 'error' and event.text == message):
+                choose_destination(page, '/', view='payments')
+            expect(recovery).to_be_visible()
+            expect(recovery).to_contain_text('The interface could not load.')
+            assert (app_path, 'resource request interrupted') in self.observation.expected_seen
+            assert (app_path, 'injected module startup diagnostic') in self.observation.expected_seen
             self.capture('startup-recovery')
         finally:
-            page.unroute('**/app.js', interrupt)
-        reload_button = page.get_by_role('button', name=re.compile(r'Reload|Retry', re.I)).first
-        expect(reload_button).to_be_visible()
-        reload_button.click()
+            page.unroute(matcher, interrupt)
+            self.observation.expected_failures.discard(app_path)
+            self.observation.expected_startup_error = None
+        with response_for(page, '/api/pos/payments', 'GET') as loaded:
+            page.get_by_role('button', name='Retry loading', exact=True).click()
+        assert loaded.value.status == 200, 'Retry did not reload the actual payment ledger data'
         expect(heading(page, 'Payment Ledger')).to_be_visible()
+        expect(heading(page, 'Transactions')).to_be_visible()
+        expect(recovery).to_have_count(0)
         self.settled(page)
         self.step('A failed module offers a real recovery control that restores the payment ledger')
 

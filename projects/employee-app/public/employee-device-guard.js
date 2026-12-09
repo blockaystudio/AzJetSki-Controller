@@ -125,6 +125,12 @@ async function verifyAccess({restart=false}={}){
    }
    expectedIdentity=current;
    shopRole=current && !kiosk ? String(data.user.role) : '';
+   const launcherIdentity=document.getElementById('shop-desktop-identity');
+   if(launcherIdentity){
+    const name=shopRole ? String(data.user.displayName||data.user.username||'').trim() : '';
+    launcherIdentity.textContent=name ? 'Signed in as '+name : '';
+    launcherIdentity.hidden=!name;
+   }
    document.dispatchEvent(new Event('employee-shop-role'));
    uncover();
   }catch(error){

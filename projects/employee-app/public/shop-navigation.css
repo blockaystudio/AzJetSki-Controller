@@ -190,6 +190,14 @@ nav.shop-nav {
   line-height: 1.15;
 }
 
+#shop-desktop-identity {
+  margin: .25rem 0 0;
+  color: #b8c9dc;
+  font-size: .9375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .shop-desktop__primary,
 .shop-desktop__records {
   display: grid;
